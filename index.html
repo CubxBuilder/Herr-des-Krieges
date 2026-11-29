@@ -87,6 +87,7 @@ let me=0;
 let ws=null;
 let rng=Math.random;
 let uid=0;
+let undoStack=[];
 const imgOk={};
 const buildingTypes=[["Festung","F",1],["Kantine","K",1],["Trainingslager","L",1],["Kaserne","B",2],["Mauer","M",6],["Turm","T",2]];
 const unitTypes=[["General","G",1],["Offizier","O",5],["Armee","A",3],["Artillerie","X",2],["Magier","Z",1]];
@@ -317,6 +318,11 @@ controls.appendChild(b);
 });
 }
 const msg=reqMsg();
+const un=document.createElement("button");
+un.textContent="Rückgängig";
+un.disabled=!undoStack.length;
+un.onclick=()=>act({t:"undo"});
+controls.appendChild(un);
 const next=document.createElement("button");
 next.className="primary";
 next.textContent="Weiter";
@@ -388,9 +394,26 @@ a.seed=Math.floor(Math.random()*4294967296);
 if(!apply(a))return;
 if(mode==="online"&&ws&&ws.readyState===1)ws.send(JSON.stringify({t:"act",a}));
 }
+function snapshot(){return JSON.stringify({c:cells.map(c=>[c.building,c.unit]),r:remaining,u:uid})}
+function restore(s){
+const d=JSON.parse(s);
+d.c.forEach((v,i)=>{cells[i].building=v[0];cells[i].unit=v[1]});
+remaining[1]=d.r[1];
+remaining[2]=d.r[2];
+uid=d.u;
+}
+function undo(){
+if(phase!=="buildings"&&phase!=="units"&&phase!=="assign")return false;
+if(!undoStack.length)return false;
+restore(undoStack.pop());
+if(chosen&&!chosen.type)chosen=null;
+return true;
+}
 function apply(a){
 let ok=false;
-if(a.t==="place")ok=place(cellAt(a.x,a.y),a.c);
+const snap=a.t==="place"||a.t==="assign"?snapshot():null;
+if(a.t==="undo")ok=undo();
+else if(a.t==="place")ok=place(cellAt(a.x,a.y),a.c);
 else if(a.t==="assign")ok=assign(cellAt(a.ax,a.ay),cellAt(a.ox,a.oy));
 else if(a.t==="next")ok=nextPhase();
 else if(a.t==="move")ok=moveOrAttack(cellAt(a.fx,a.fy),cellAt(a.tx,a.ty));
@@ -400,6 +423,7 @@ rng=mulberry32(a.seed);
 ok=rollPlayer(a.p);
 rng=old;
 }
+if(ok&&snap)undoStack.push(snap);
 if(ok)render();
 return ok;
 }
@@ -444,6 +468,7 @@ function nextPhase(){
 if(phase!=="buildings"&&phase!=="units"&&phase!=="assign")return false;
 if(reqMsg())return false;
 chosen=null;
+undoStack=[];
 if(phase==="buildings"){
 if(player===1)player=2;
 else{phase="units";player=1}
