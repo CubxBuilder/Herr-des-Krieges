@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Herr des Krieges</title>
+<style>
+:root{--p1:#0000ff;--p2:#ff0000;--line:#999;--text:#222;--muted:#666;--panel:#f2f2f2}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:sans-serif;background:#fff;color:var(--text);text-align:center;padding:16px}
+h1{font-size:2.2rem;margin:8px 0 14px;font-weight:700}
+button{font:inherit;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:6px;padding:9px 14px;margin:4px;cursor:pointer}
+button:hover:not(:disabled){background:#eee;border-color:var(--text)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+button.primary{background:var(--text);color:#fff;border-color:var(--text)}
+button.primary:hover:not(:disabled){background:#000}
+button.sel{border:2px solid var(--text);background:#ddd}
+#menu{max-width:380px;margin:60px auto;background:var(--panel);border:1px solid #ccc;border-radius:10px;padding:28px}
+#menu h2{margin:0 0 18px;font-size:1.3rem}
+#menu button{display:block;width:100%;margin:10px 0}
+#menu p{color:var(--muted);margin:12px 0}
+#code{font-size:2.4rem;font-weight:700;letter-spacing:.3em;margin:16px 0;padding-left:.3em}
+input{font:inherit;width:100%;padding:12px;border-radius:6px;border:1px solid var(--line);background:#fff;color:var(--text);text-align:center;margin:6px 0}
+input.codein{font-size:1.6rem;font-weight:700;letter-spacing:.3em;text-transform:uppercase}
+.err{color:var(--p2);min-height:1.2em}
+#game{display:none}
+#status{display:inline-block;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid var(--line);margin:4px 0 10px}
+#status.t1{border-color:var(--p1);color:var(--p1)}
+#status.t2{border-color:var(--p2);color:var(--p2)}
+#board{display:grid;grid-template-columns:repeat(11,minmax(0,52px));gap:2px;justify-content:center;margin:14px auto;width:fit-content;max-width:100%}
+.cell{aspect-ratio:1;width:100%;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative;user-select:none;cursor:pointer}
+.cell.selected{outline:3px solid var(--text);outline-offset:-2px;z-index:1}
+.cell.dragover{background:#ddd}
+.unit{position:relative;z-index:1;width:78%;height:78%;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:1.05rem;cursor:grab;color:#fff}
+.p1 .unit{background:var(--p1)}
+.p2 .unit{background:var(--p2)}
+.unit.img{background:none;border-radius:0;width:100%;height:100%}
+.cell.hasb .unit.img{width:72%;height:72%}
+.unit img,.bimg{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.bimg{position:absolute;inset:0}
+.building{position:absolute;top:2px;left:4px;font-size:.7rem;font-weight:700;pointer-events:none}
+.own1 .building{color:var(--p1)}
+.own2 .building{color:var(--p2)}
+.hp{position:absolute;bottom:1px;right:2px;z-index:2;font-size:.65rem;color:var(--muted);background:#fff;padding:0 2px;border-radius:3px;pointer-events:none}
+.badge{position:absolute;top:1px;right:2px;z-index:2;font-size:.6rem;font-weight:700;background:#fff;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:0 3px;pointer-events:none}
+#controls{min-height:48px}
+.hint{color:var(--muted);font-size:.9rem;margin-top:4px}
+.diceButtons{display:inline-block;margin:8px;padding:12px 18px;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.diceButtons div{color:var(--muted);font-size:.9rem}
+#log{max-width:620px;margin:10px auto;text-align:left;background:var(--panel);border:1px solid #ccc;border-radius:8px;padding:12px 16px;min-height:80px;font-size:.9rem;line-height:1.6;color:var(--muted)}
+#log b{color:var(--text)}
+#log div:first-child{color:var(--text)}
+@media(max-width:600px){.unit{font-size:.8rem}.building,.hp,.badge{font-size:.5rem}}
+</style>
+</head>
+<body>
+<h1>Herr des Krieges</h1>
+<div id="menu"></div>
+<div id="game">
+<div id="status"></div>
+<div id="controls"></div>
+<div id="board"></div>
+<div id="diceArea"></div>
+<div id="log"></div>
+</div>
+<script>
+const W=11,H=11;
+const menu=document.getElementById("menu");
+const gameEl=document.getElementById("game");
+const board=document.getElementById("board");
+const controls=document.getElementById("controls");
+const statusEl=document.getElementById("status");
+const logbox=document.getElementById("log");
+const diceArea=document.getElementById("diceArea");
+let cells=[];
+let phase="buildings";
+let player=1;
+let chosen=null;
+let dragged=null;
+let pendingAttack=null;
+let turn=1;
+let logs=[];
+let winner=0;
+let mode="offline";
+let me=0;
+let ws=null;
+let rng=Math.random;
+let uid=0;
+const imgOk={};
+const buildingTypes=[["Festung","F",1],["Kantine","K",1],["Trainingslager","L",1],["Kaserne","B",2],["Mauer","M",6],["Turm","T",2]];
+const unitTypes=[["General","G",1],["Offizier","O",5],["Armee","A",3],["Artillerie","X",2],["Magier","Z",1]];
+const remaining={1:{},2:{}};
+for(let p=1;p<=2;p++){
+buildingTypes.forEach(([n,s,c])=>remaining[p][n]=c);
+unitTypes.forEach(([n,s,c])=>remaining[p][n]=c);
+}
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)cells.push({x,y,building:null,unit:null});
+const cellAt=(x,y)=>cells[y*W+x];
+function imgKey(o,kind,s){return"p"+o+kind+s.toLowerCase()}
+function imgSrc(k){return"assets/"+k+".png"}
+function probe(k){
+const im=new Image();
+im.onload=()=>{imgOk[k]=true;if(gameEl.style.display==="block")render()};
+im.onerror=()=>{imgOk[k]=false};
+im.src=imgSrc(k);
+}
+function preload(){
+[1,2].forEach(p=>{
+buildingTypes.forEach(([n,s])=>probe(imgKey(p,"b",s)));
+unitTypes.forEach(([n,s])=>probe(imgKey(p,"t",s)));
+});
+}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function sideName(p){return mode==="online"&&p===me?"Du (Spieler "+p+")":"Spieler "+p}
+function log(s){logs.unshift(s);logs=logs.slice(0,12);logbox.innerHTML=logs.map(l=>"<div>"+l+"</div>").join("")}
+function dist(a,b){return Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))}
+function adj(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
+function isOwnHalf(c,p){return p===1?c.x<=4:c.x>=6}
+function roll(n){return Math.floor(rng()*n)+1}
+function diceFor(u){return{General:20,Armee:20,Offizier:6,Artillerie:6,Magier:10}[u.name]||6}
+function supportDice(u){return{General:20,Artillerie:6,Magier:10}[u.name]||6}
+function nearbyCells(c){return cells.filter(q=>q!==c&&dist(q,c)<=1)}
+function supportUnits(c,p){return nearbyCells(c).filter(q=>q.unit&&q.unit.owner===p&&q.unit.name!=="Armee"&&q.unit.name!=="Offizier")}
+function supportArmies(c,p){return cells.filter(q=>q!==c&&adj(q,c)===1&&q.unit&&q.unit.owner===p&&q.unit.name==="Armee")}
+function towerSupport(c,p){return nearbyCells(c).filter(q=>q.building&&q.building.name==="Turm"&&q.building.owner===p&&q.unit&&q.unit.name==="Offizier")}
+function hasBuilding(p,name){return cells.some(q=>q.building&&q.building.owner===p&&q.building.name===name)}
+function unitCell(id){return cells.find(q=>q.unit&&q.unit.id===id)||null}
+function armyAlive(o){return o.arm!=null&&!!unitCell(o.arm)}
+function armyLinked(a){const oc=a.off!=null?unitCell(a.off):null;return!!oc&&oc.unit.arm===a.id}
+function officerPenalty(c){
+const a=c.unit;
+const oc=a.off!=null?unitCell(a.off):null;
+if(!oc||oc.unit.arm!==a.id)return"Offizier fehlt";
+if(dist(oc,c)>2)return"Offizier zu weit";
+return"";
+}
+function mayAct(){return mode==="offline"||player===me}
+function showMenu(html){
+gameEl.style.display="none";
+menu.style.display="block";
+menu.innerHTML=html;
+}
+function mainMenu(){
+showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bOn">Online spielen</button>');
+document.getElementById("bOff").onclick=()=>{mode="offline";me=0;startGame()};
+document.getElementById("bOn").onclick=onlineMenu;
+}
+function onlineMenu(){
+showMenu('<h2>Online spielen</h2><button class="primary" id="bCr">Spiel erstellen</button><button id="bJo">Spiel beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
+document.getElementById("bCr").onclick=()=>connect(()=>ws.send(JSON.stringify({t:"create"})));
+document.getElementById("bJo").onclick=joinMenu;
+document.getElementById("bBack").onclick=mainMenu;
+}
+function joinMenu(){
+showMenu('<h2>Spiel beitreten</h2><p>Gib den Code deines Mitspielers ein.</p><input class="codein" id="codeIn" maxlength="5" autocomplete="off"><button class="primary" id="bGo">Beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
+const inp=document.getElementById("codeIn");
+inp.focus();
+const go=()=>{const c=inp.value.trim().toUpperCase();if(c.length<5){setErr("Der Code hat 5 Zeichen.");return}connect(()=>ws.send(JSON.stringify({t:"join",code:c})))};
+document.getElementById("bGo").onclick=go;
+inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
+document.getElementById("bBack").onclick=onlineMenu;
+}
+function serverUrl(){
+if(location.protocol==="http:"||location.protocol==="https:")return(location.protocol==="https:"?"wss://":"ws://")+location.host;
+return"ws://localhost:3000";
+}
+function setErr(t){const e=document.getElementById("err");if(e)e.textContent=t}
+function connect(onOpen){
+if(ws){try{ws.close()}catch(e){}}
+setErr("Verbinde …");
+try{ws=new WebSocket(serverUrl())}catch(e){setErr("Server nicht erreichbar.");return}
+const sock=ws;
+sock.onopen=()=>{setErr("");onOpen()};
+sock.onerror=()=>setErr("Server nicht erreichbar.");
+sock.onclose=()=>{
+if(sock!==ws)return;
+if(mode==="online"&&phase!=="finished"&&gameEl.style.display==="block"){log("Verbindung getrennt.");statusEl.textContent="Verbindung getrennt";statusEl.className=""}
+else if(menu.style.display!=="none")setErr("Verbindung getrennt.");
+};
+sock.onmessage=ev=>{
+const m=JSON.parse(ev.data);
+if(m.t==="created"){
+showMenu('<h2>Spiel erstellt</h2><p>Gib diesen Code deinem Mitspieler:</p><div id="code">'+m.code+'</div><p>Warte auf den zweiten Spieler …</p><button id="bBack">Abbrechen</button>');
+document.getElementById("bBack").onclick=()=>{if(ws)ws.close();ws=null;onlineMenu()};
+}else if(m.t==="start"){
+mode="online";me=m.you;startGame();
+}else if(m.t==="error"){
+setErr(m.msg);
+}else if(m.t==="act"){
+apply(m.a);
+}else if(m.t==="left"){
+log("Der Gegner hat das Spiel verlassen.");
+if(phase!=="finished"){phase="finished";winner=me;pendingAttack=null}
+render();
+}
+};
+}
+function startGame(){
+menu.style.display="none";
+gameEl.style.display="block";
+logs=[];
+log(mode==="online"?"Verbunden. Du bist Spieler "+me+(me===1?" (links).":" (rechts)."):"Offline-Spiel gestartet.");
+render();
+}
+function render(){
+board.innerHTML="";
+cells.forEach(c=>{
+const el=document.createElement("div");
+el.className="cell";
+if(c.building)el.classList.add("hasb","own"+c.building.owner);
+if(c.unit)el.classList.add("p"+c.unit.owner);
+if(c.unit&&chosen===c)el.classList.add("selected");
+if(c.building){
+const k=imgKey(c.building.owner,"b",c.building.symbol);
+if(imgOk[k]){
+const im=document.createElement("img");
+im.className="bimg";
+im.src=imgSrc(k);
+im.draggable=false;
+el.appendChild(im);
+}else{
+const b=document.createElement("div");
+b.className="building";
+b.textContent=c.building.symbol;
+el.appendChild(b);
+}
+const hp=document.createElement("div");
+hp.className="hp";
+hp.textContent=c.building.hp;
+el.appendChild(hp);
+}
+if(c.unit){
+const u=document.createElement("div");
+const k=imgKey(c.unit.owner,"t",c.unit.symbol);
+u.className="unit";
+if(imgOk[k]){
+u.classList.add("img");
+const im=document.createElement("img");
+im.src=imgSrc(k);
+im.draggable=false;
+u.appendChild(im);
+}else u.textContent=c.unit.symbol;
+u.title=c.unit.name;
+u.draggable=phase==="game"&&c.unit.owner===player&&!pendingAttack&&mayAct();
+u.addEventListener("dragstart",e=>{dragged=c;e.dataTransfer.setData("text/plain",c.x+","+c.y)});
+u.addEventListener("dragend",()=>dragged=null);
+el.appendChild(u);
+let bt="";
+if(c.unit.name==="Offizier"&&c.unit.num)bt=String(c.unit.num);
+else if(c.unit.name==="Armee"&&armyLinked(c.unit)){
+bt="O"+unitCell(c.unit.off).unit.num+(officerPenalty(c)?" ½":"");
+}
+if(bt){
+const bd=document.createElement("div");
+bd.className="badge";
+bd.textContent=bt;
+el.appendChild(bd);
+}
+}
+el.addEventListener("dragover",e=>{e.preventDefault();el.classList.add("dragover")});
+el.addEventListener("dragleave",()=>el.classList.remove("dragover"));
+el.addEventListener("drop",e=>{
+e.preventDefault();
+el.classList.remove("dragover");
+if(dragged)act({t:"move",fx:dragged.x,fy:dragged.y,tx:c.x,ty:c.y});
+});
+el.addEventListener("click",()=>clickCell(c));
+board.appendChild(el);
+});
+updateStatus();
+renderControls();
+renderDice();
+}
+function updateStatus(){
+if(phase==="finished"){
+statusEl.textContent="Spiel beendet – "+(winner?sideName(winner)+" gewinnt":"Unentschieden");
+statusEl.className="t"+winner;
+return;
+}
+const w=phase==="buildings"?" – Gebäude platzieren":phase==="units"?" – Einheiten platzieren":phase==="assign"?" – Armeen Offizieren zuweisen":" – Zug "+turn;
+statusEl.textContent=sideName(player)+w+(mode==="online"&&player!==me?" (warten)":"");
+statusEl.className="t"+player;
+}
+function reqMsg(){
+const r=remaining[player];
+if(phase==="buildings"&&r.Festung>0)return"Platziere mindestens die Festung.";
+if(phase==="units"){
+if(r.General>0)return"Platziere den General.";
+if(r.Armee>=unitTypes[2][2])return"Platziere mindestens eine Armee.";
+}
+if(phase==="assign"){
+const free=cells.filter(q=>q.unit&&q.unit.owner===player&&q.unit.name==="Offizier"&&!armyAlive(q.unit));
+const open=cells.filter(q=>q.unit&&q.unit.owner===player&&q.unit.name==="Armee"&&!armyLinked(q.unit));
+if(free.length&&open.length)return"Weise jede Armee einem Offizier zu: erst die Armee, dann den Offizier anklicken.";
+}
+return"";
+}
+function renderControls(){
+controls.innerHTML="";
+if(phase==="game"||phase==="finished")return;
+if(!mayAct()){
+controls.textContent="Der Gegner bereitet sich vor …";
+return;
+}
+if(phase!=="assign"){
+const list=phase==="buildings"?buildingTypes:unitTypes;
+const kind=phase==="buildings"?"building":"unit";
+list.forEach(([n,s,c])=>{
+if(remaining[player][n]>0){
+const b=document.createElement("button");
+b.textContent=n+" ("+remaining[player][n]+")";
+if(chosen&&chosen.name===n)b.classList.add("sel");
+b.onclick=()=>{chosen={type:kind,name:n,symbol:s};renderControls()};
+controls.appendChild(b);
+}
+});
+}
+const msg=reqMsg();
+const next=document.createElement("button");
+next.className="primary";
+next.textContent="Weiter";
+next.disabled=!!msg;
+next.onclick=()=>act({t:"next"});
+controls.appendChild(next);
+const hint=document.createElement("div");
+hint.className="hint";
+hint.textContent=msg||(phase==="assign"?"Optional: weitere Zuweisungen ändern, dann weiter.":"");
+controls.appendChild(hint);
+}
+function renderDice(){
+diceArea.innerHTML="";
+if(!pendingAttack)return;
+const box=document.createElement("div");
+box.className="diceButtons";
+const owners=pendingAttack.targetUnit?[pendingAttack.from.unit.owner,pendingAttack.targetUnit.owner]:[pendingAttack.from.unit.owner];
+if(!pendingAttack.targetUnit){
+const l=document.createElement("div");
+l.textContent=sideName(owners[0])+" greift Gebäude an";
+box.appendChild(l);
+}
+owners.forEach(p=>{
+if(pendingAttack.targetUnit){
+const l=document.createElement("div");
+l.textContent=sideName(p);
+box.appendChild(l);
+}
+const b=document.createElement("button");
+const r=pendingAttack.rolls[p];
+b.textContent=r===null?(mode==="online"&&p!==me?"Gegner würfelt …":"Würfeln"):"Ergebnis: "+r;
+b.disabled=r!==null||(mode==="online"&&p!==me);
+b.onclick=()=>act({t:"roll",p});
+box.appendChild(b);
+});
+diceArea.appendChild(box);
+}
+function clickCell(c){
+if(phase==="buildings"||phase==="units"){
+act({t:"place",x:c.x,y:c.y,c:chosen&&chosen.type?chosen:null});
+return;
+}
+if(!mayAct()||pendingAttack)return;
+if(phase==="assign"){
+if(c.unit&&c.unit.owner===player){
+if(c.unit.name==="Armee"){
+chosen=c;
+render();
+}else if(c.unit.name==="Offizier"&&chosen&&chosen.unit&&chosen.unit.name==="Armee"){
+act({t:"assign",ax:chosen.x,ay:chosen.y,ox:c.x,oy:c.y});
+}
+}
+return;
+}
+if(phase!=="game")return;
+if(c.unit&&c.unit.owner===player){
+chosen=c;
+render();
+}else if(chosen){
+act({t:"move",fx:chosen.x,fy:chosen.y,tx:c.x,ty:c.y});
+}
+}
+function act(a){
+if(phase==="finished")return;
+if(a.t==="roll"){
+if(mode==="online"&&a.p!==me)return;
+a.seed=Math.floor(Math.random()*4294967296);
+}else if(!mayAct())return;
+if(!apply(a))return;
+if(mode==="online"&&ws&&ws.readyState===1)ws.send(JSON.stringify({t:"act",a}));
+}
+function apply(a){
+let ok=false;
+if(a.t==="place")ok=place(cellAt(a.x,a.y),a.c);
+else if(a.t==="assign")ok=assign(cellAt(a.ax,a.ay),cellAt(a.ox,a.oy));
+else if(a.t==="next")ok=nextPhase();
+else if(a.t==="move")ok=moveOrAttack(cellAt(a.fx,a.fy),cellAt(a.tx,a.ty));
+else if(a.t==="roll"){
+const old=rng;
+rng=mulberry32(a.seed);
+ok=rollPlayer(a.p);
+rng=old;
+}
+if(ok)render();
+return ok;
+}
+function place(c,ch){
+if(!ch||!isOwnHalf(c,player))return false;
+if(remaining[player][ch.name]<=0)return false;
+if(ch.type==="building"){
+if(phase!=="buildings"||c.building||c.unit)return false;
+c.building={name:ch.name,symbol:ch.symbol,owner:player,hp:6};
+}else{
+if(phase!=="units"||c.unit)return false;
+if(ch.name==="General"){
+const f=cells.find(q=>q.building&&q.building.name==="Festung"&&q.building.owner===player);
+if(!f||f.unit)return false;
+c=f;
+}else if(ch.name==="Offizier"){
+if(c.building&&c.building.name!=="Turm"&&c.building.name!=="Trainingslager")return false;
+}else if(c.building)return false;
+const nu={name:ch.name,symbol:ch.symbol,owner:player,hp:6,id:++uid};
+if(ch.name==="Offizier"){nu.num=unitTypes[1][2]-remaining[player].Offizier+1;nu.arm=null;nu.wait=0}
+if(ch.name==="Armee")nu.off=null;
+c.unit=nu;
+}
+remaining[player][ch.name]--;
+return true;
+}
+function assign(ac,oc){
+if(phase!=="assign")return false;
+const a=ac.unit;
+const o=oc.unit;
+if(!a||!o||a.owner!==player||o.owner!==player||a.name!=="Armee"||o.name!=="Offizier")return false;
+const oldO=a.off!=null?unitCell(a.off):null;
+if(oldO&&oldO.unit.arm===a.id)oldO.unit.arm=null;
+const oldA=o.arm!=null?unitCell(o.arm):null;
+if(oldA&&oldA.unit.off===o.id)oldA.unit.off=null;
+a.off=o.id;
+o.arm=a.id;
+chosen=null;
+return true;
+}
+function nextPhase(){
+if(phase!=="buildings"&&phase!=="units"&&phase!=="assign")return false;
+if(reqMsg())return false;
+chosen=null;
+if(phase==="buildings"){
+if(player===1)player=2;
+else{phase="units";player=1}
+}else if(phase==="units"){
+if(player===1)player=2;
+else{phase="assign";player=1}
+}else{
+if(player===1)player=2;
+else{phase="game";player=1;turn=1}
+}
+return true;
+}
+function actionType(from,to){
+const u=from.unit;
+if(!u||from===to||dist(from,to)!==1)return null;
+if(to.unit){
+if(to.unit.owner===u.owner)return null;
+if(u.name==="Armee"&&adj(from,to)!==1)return null;
+return"attack";
+}
+if(to.building){
+if(to.building.owner!==u.owner){
+if(u.name==="Armee"&&adj(from,to)!==1)return null;
+return"attackB";
+}
+if(!(u.name==="Offizier"&&(to.building.name==="Turm"||to.building.name==="Trainingslager")))return null;
+}
+if((u.name==="Armee"||u.name==="Artillerie")&&adj(from,to)!==1)return null;
+return"move";
+}
+function canAct(p){
+return cells.some(c=>c.unit&&c.unit.owner===p&&nearbyCells(c).some(q=>actionType(c,q)));
+}
+function moveOrAttack(from,to){
+if(phase!=="game"||pendingAttack)return false;
+if(!from.unit||from.unit.owner!==player)return false;
+const t=actionType(from,to);
+if(!t)return false;
+if(t==="attack"){
+pendingAttack={from,targetUnit:to.unit,targetCell:to,targetBuilding:null,rolls:{1:null,2:null}};
+chosen=null;
+return true;
+}
+if(t==="attackB"){
+pendingAttack={from,targetUnit:null,targetCell:to,targetBuilding:to.building,rolls:{1:null,2:null}};
+chosen=null;
+return true;
+}
+const u=from.unit;
+to.unit=u;
+from.unit=null;
+u.wait=0;
+endTurn(u);
+return true;
+}
+function spawnArmy(c,o){
+const s=o.owner===1?1:-1;
+const dirs=[[s,0],[-s,0],[0,1],[0,-1],[s,1],[s,-1],[-s,1],[-s,-1]];
+for(const[dx,dy]of dirs){
+const x=c.x+dx;
+const y=c.y+dy;
+if(x<0||y<0||x>=W||y>=H)continue;
+const q=cellAt(x,y);
+if(q.unit||q.building)continue;
+const a={name:"Armee",symbol:"A",owner:o.owner,hp:6,id:++uid,off:o.id};
+q.unit=a;
+o.arm=a.id;
+log(sideName(o.owner)+": Offizier "+o.num+" hat eine neue Armee ausgebildet.");
+return true;
+}
+return false;
+}
+function tickCamps(p,actor){
+cells.forEach(c=>{
+const u=c.unit;
+if(!u||u.owner!==p||u.name!=="Offizier")return;
+if(u===actor||!c.building||c.building.name!=="Trainingslager"||c.building.owner!==p||armyAlive(u)){u.wait=0;return}
+u.wait=(u.wait||0)+1;
+if(u.wait>=2&&spawnArmy(c,u))u.wait=0;
+});
+}
+function endTurn(actor){
+chosen=null;
+pendingAttack=null;
+const p=player;
+const o=p===1?2:1;
+tickCamps(p,actor);
+turn++;
+if(canAct(o))player=o;
+else if(canAct(p))log(sideName(o)+" kann nicht ziehen – "+sideName(p)+" ist wieder dran.");
+else{
+phase="finished";
+winner=0;
+log("Kein Spieler kann ziehen. Unentschieden.");
+}
+}
+function rollPlayer(p){
+if(!pendingAttack||pendingAttack.rolls[p]!==null)return false;
+let c;
+if(pendingAttack.targetUnit){
+if(p!==pendingAttack.from.unit.owner&&p!==pendingAttack.targetUnit.owner)return false;
+c=p===pendingAttack.from.unit.owner?pendingAttack.from:pendingAttack.targetCell;
+}else{
+if(p!==pendingAttack.from.unit.owner)return false;
+c=pendingAttack.from;
+}
+const u=c.unit;
+if(!u)return false;
+let base=roll(diceFor(u));
+let details=["Grundwurf "+base];
+let total=base;
+if(!hasBuilding(p,"Kantine")){
+total=Math.floor(total/2);
+details.push("ohne Kantine /2");
+}
+if(u.name==="Armee"){
+if(!hasBuilding(p,"Kaserne")){
+total=Math.floor(total/2);
+details.push("ohne Kaserne /2");
+}
+const pen=officerPenalty(c);
+if(pen){
+total=Math.floor(total/2);
+details.push(pen+" /2");
+}
+}
+for(const q of supportUnits(c,p)){
+const n=roll(supportDice(q.unit));
+total+=n;
+details.push(q.unit.name+" +"+n);
+}
+if(u.name==="Armee"){
+for(const q of supportArmies(c,p)){
+const n=roll(20);
+total+=n;
+details.push("Armee +"+n);
+}
+}
+for(const q of towerSupport(c,p)){
+const n=roll(6);
+total+=n;
+details.push("Turm +"+n);
+}
+pendingAttack.rolls[p]=total;
+log("<b>"+sideName(p)+"</b>: "+details.join(", ")+" = "+total);
+if(pendingAttack.targetUnit){
+if(pendingAttack.rolls[1]!==null&&pendingAttack.rolls[2]!==null)resolveAttack();
+}else resolveBuildingAttack();
+return true;
+}
+function resolveAttack(){
+const{from,targetCell,rolls,targetUnit}=pendingAttack;
+const actor=from.unit;
+const attacker=actor.owner;
+const defender=targetUnit.owner;
+if(rolls[attacker]>rolls[defender]){
+targetCell.unit=null;
+log(sideName(attacker)+" gewinnt den Kampf.");
+if(targetUnit.name==="General"){
+phase="finished";
+winner=attacker;
+log("Der General wurde besiegt. Spiel beendet.");
+}
+}else if(rolls[defender]>rolls[attacker]){
+from.unit=null;
+log(sideName(defender)+" gewinnt den Kampf.");
+if(actor.name==="General"){
+phase="finished";
+winner=defender;
+log("Der General wurde besiegt. Spiel beendet.");
+}
+}else{
+log("Unentschieden. Beide Figuren bleiben.");
+}
+pendingAttack=null;
+chosen=null;
+if(phase!=="finished")endTurn(actor);
+}
+function resolveBuildingAttack(){
+const{from,targetCell,targetBuilding,rolls}=pendingAttack;
+if(!from.unit||!targetBuilding)return;
+const actor=from.unit;
+const attackTotal=rolls[actor.owner];
+let defenseTotal=0;
+for(const q of supportUnits(targetCell,targetBuilding.owner))defenseTotal+=roll(supportDice(q.unit));
+for(const q of towerSupport(targetCell,targetBuilding.owner))defenseTotal+=roll(6);
+log("Angriff: "+attackTotal+" gegen Gebäudewert "+targetBuilding.hp+" + Verteidigung "+defenseTotal);
+if(attackTotal>targetBuilding.hp+defenseTotal){
+targetCell.building=null;
+log(targetBuilding.name+" wurde zerstört.");
+}else{
+log(targetBuilding.name+" hält stand.");
+}
+pendingAttack=null;
+chosen=null;
+endTurn(actor);
+}
+preload();
+mainMenu();
+</script>
+</body>
+</html>
