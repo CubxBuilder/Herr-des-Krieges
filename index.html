@@ -1,1146 +1,1195 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Herr des Krieges</title>
-    <style>
-        :root {
-            --p1: #0000ff;
-            --p2: #ff0000;
-            --line: #999;
-            --text: #222;
-            --muted: #666;
-            --panel: #f2f2f2
-        }
-        * {
-            box-sizing: border-box
-        }
-        body {
-            margin: 0;
-            min-height: 100vh;
-            font-family: sans-serif;
-            background: #fff;
-            color: var(--text);
-            text-align: center;
-            padding: 16px
-        }
-        h1 {
-            font-size: 2.2rem;
-            margin: 8px 0 14px;
-            font-weight: 700
-        }
-        button {
-            font: inherit;
-            color: var(--text);
-            background: #fff;
-            border: 1px solid var(--line);
-            border-radius: 6px;
-            padding: 9px 14px;
-            margin: 4px;
-            cursor: pointer
-        }
-        button:hover:not(:disabled) {
-            background: #eee;
-            border-color: var(--text)
-        }
-        button:disabled {
-            opacity: .4;
-            cursor: default
-        }
-        button:focus-visible,
-        input:focus-visible {
-            outline: 2px solid var(--text);
-            outline-offset: 2px
-        }
-        button.primary {
-            background: var(--text);
-            color: #fff;
-            border-color: var(--text)
-        }
-        button.primary:hover:not(:disabled) {
-            background: #000
-        }
-        button.sel {
-            border: 2px solid var(--text);
-            background: #ddd
-        }
-        input[type=range] {
-            padding: 0;
-            border: 0;
-            margin: 14px 0
-        }
-        #lvl {
-            font-weight: 700;
-            font-size: 1.2rem
-        }
-        #menu {
-            max-width: 380px;
-            margin: 60px auto;
-            background: var(--panel);
-            border: 1px solid #ccc;
-            border-radius: 10px;
-            padding: 28px
-        }
-        #menu h2 {
-            margin: 0 0 18px;
-            font-size: 1.3rem
-        }
-        #menu button {
-            display: block;
-            width: 100%;
-            margin: 10px 0
-        }
-        #menu p {
-            color: var(--muted);
-            margin: 12px 0
-        }
-        #code {
-            font-size: 2.4rem;
-            font-weight: 700;
-            letter-spacing: .3em;
-            margin: 16px 0;
-            padding-left: .3em
-        }
-        input {
-            font: inherit;
-            width: 100%;
-            padding: 12px;
-            border-radius: 6px;
-            border: 1px solid var(--line);
-            background: #fff;
-            color: var(--text);
-            text-align: center;
-            margin: 6px 0
-        }
-        input.codein {
-            font-size: 1.6rem;
-            font-weight: 700;
-            letter-spacing: .3em;
-            text-transform: uppercase
-        }
-        .err {
-            color: var(--p2);
-            min-height: 1.2em
-        }
-        #game {
-            display: none
-        }
-        #status {
-            display: inline-block;
-            font-weight: 700;
-            padding: 8px 18px;
-            border-radius: 999px;
-            border: 2px solid var(--line);
-            margin: 4px 0 10px
-        }
-        #status.t1 {
-            border-color: var(--p1);
-            color: var(--p1)
-        }
-        #status.t2 {
-            border-color: var(--p2);
-            color: var(--p2)
-        }
-        #board {
-            display: grid;
-            grid-template-columns: repeat(11, minmax(0, 52px));
-            gap: 2px;
-            justify-content: center;
-            margin: 14px auto;
-            width: fit-content;
-            max-width: 100%
-        }
-        .cell {
-            aspect-ratio: 1;
-            width: 100%;
-            background: #fff;
-            border: 1px solid var(--line);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            user-select: none;
-            cursor: pointer
-        }
-        .cell.selected {
-            outline: 3px solid var(--text);
-            outline-offset: -2px;
-            z-index: 1
-        }
-        .cell.dragover {
-            background: #ddd
-        }
-        .unit {
-            position: relative;
-            z-index: 1;
-            width: 78%;
-            height: 78%;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 800;
-            font-size: 1.05rem;
-            cursor: grab;
-            color: #fff
-        }
-        .p1 .unit {
-            background: var(--p1)
-        }
-        .p2 .unit {
-            background: var(--p2)
-        }
-        .unit.img {
-            background: none;
-            border-radius: 0;
-            width: 100%;
-            height: 100%
-        }
-        .cell.hasb .unit.img {
-            width: 72%;
-            height: 72%
-        }
-        .unit img,
-        .bimg {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            pointer-events: none
-        }
-        .bimg {
-            position: absolute;
-            inset: 0
-        }
-        .building {
-            position: absolute;
-            top: 2px;
-            left: 4px;
-            font-size: .7rem;
-            font-weight: 700;
-            pointer-events: none
-        }
-        .own1 .building {
-            color: var(--p1)
-        }
-        .own2 .building {
-            color: var(--p2)
-        }
-        .hp {
-            position: absolute;
-            bottom: 1px;
-            right: 2px;
-            z-index: 2;
-            font-size: .65rem;
-            color: var(--muted);
-            background: #fff;
-            padding: 0 2px;
-            border-radius: 3px;
-            pointer-events: none
-        }
-        .badge {
-            position: absolute;
-            top: 1px;
-            right: 2px;
-            z-index: 2;
-            font-size: .6rem;
-            font-weight: 700;
-            background: #fff;
-            color: var(--text);
-            border: 1px solid var(--line);
-            border-radius: 4px;
-            padding: 0 3px;
-            pointer-events: none
-        }
-        #controls {
-            min-height: 48px
-        }
-        .hint {
-            color: var(--muted);
-            font-size: .9rem;
-            margin-top: 4px
-        }
-        .diceButtons {
-            display: inline-block;
-            margin: 8px;
-            padding: 12px 18px;
-            background: var(--panel);
-            border: 1px solid var(--line);
-            border-radius: 10px
-        }
-        .diceButtons div {
-            color: var(--muted);
-            font-size: .9rem
-        }
-        #log {
-            max-width: 620px;
-            margin: 10px auto;
-            text-align: left;
-            background: var(--panel);
-            border: 1px solid #ccc;
-            border-radius: 8px;
-            padding: 12px 16px;
-            min-height: 80px;
-            font-size: .9rem;
-            line-height: 1.6;
-            color: var(--muted)
-        }
-        #log b {
-            color: var(--text)
-        }
-        #log div:first-child {
-            color: var(--text)
-        }
-        @media(max-width:600px) {
-            .unit {
-                font-size: .8rem
-            }
-            .building,
-            .hp,
-            .badge {
-                font-size: .5rem
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Herr des Krieges</title>
+  <style>
+    :root {
+      --p1: #0000ff;
+      --p2: #ff0000;
+      --line: #999;
+      --text: #222;
+      --muted: #666;
+      --panel: #f2f2f2
+    }
+    * {
+      box-sizing: border-box
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: sans-serif;
+      background: #fff;
+      color: var(--text);
+      text-align: center;
+      padding: 16px
+    }
+    h1 {
+      font-size: 2.2rem;
+      margin: 8px 0 14px;
+      font-weight: 700
+    }
+    button {
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 14px;
+      margin: 4px;
+      cursor: pointer
+    }
+    button:hover:not(:disabled) {
+      background: #eee;
+      border-color: var(--text)
+    }
+    button:disabled {
+      opacity: .4;
+      cursor: default
+    }
+    button:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px
+    }
+    button.primary {
+      background: var(--text);
+      color: #fff;
+      border-color: var(--text)
+    }
+    button.primary:hover:not(:disabled) {
+      background: #000
+    }
+    button.sel {
+      border: 2px solid var(--text);
+      background: #ddd
+    }
+    input[type=range] {
+      padding: 0;
+      border: 0;
+      margin: 14px 0
+    }
+    #lvl {
+      font-weight: 700;
+      font-size: 1.2rem
+    }
+    #menu {
+      max-width: 380px;
+      margin: 60px auto;
+      background: var(--panel);
+      border: 1px solid #ccc;
+      border-radius: 10px;
+      padding: 28px
+    }
+    #menu h2 {
+      margin: 0 0 18px;
+      font-size: 1.3rem
+    }
+    #menu button {
+      display: block;
+      width: 100%;
+      margin: 10px 0
+    }
+    #menu p {
+      color: var(--muted);
+      margin: 12px 0
+    }
+    #code {
+      font-size: 2.4rem;
+      font-weight: 700;
+      letter-spacing: .3em;
+      margin: 16px 0;
+      padding-left: .3em
+    }
+    input {
+      font: inherit;
+      width: 100%;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      text-align: center;
+      margin: 6px 0
+    }
+    input.codein {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: .3em;
+      text-transform: uppercase
+    }
+    .err {
+      color: var(--p2);
+      min-height: 1.2em
+    }
+    #game {
+      display: none
+    }
+    #status {
+      display: inline-block;
+      font-weight: 700;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 2px solid var(--line);
+      margin: 4px 0 10px
+    }
+    #status.t1 {
+      border-color: var(--p1);
+      color: var(--p1)
+    }
+    #status.t2 {
+      border-color: var(--p2);
+      color: var(--p2)
+    }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(11, minmax(0, 52px));
+      gap: 2px;
+      justify-content: center;
+      margin: 14px auto;
+      width: fit-content;
+      max-width: 100%
+    }
+    .cell {
+      aspect-ratio: 1;
+      width: 100%;
+      background: #fff;
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      user-select: none;
+      cursor: pointer
+    }
+    .cell.selected {
+      outline: 3px solid var(--text);
+      outline-offset: -2px;
+      z-index: 1
+    }
+    .cell.dragover {
+      background: #ddd
+    }
+    .unit {
+      position: relative;
+      z-index: 1;
+      width: 78%;
+      height: 78%;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 1.05rem;
+      cursor: grab;
+      color: #fff
+    }
+    .p1 .unit {
+      background: var(--p1)
+    }
+    .p2 .unit {
+      background: var(--p2)
+    }
+    .unit.img {
+      background: none;
+      border-radius: 0;
+      width: 100%;
+      height: 100%
+    }
+    .cell.hasb .unit.img {
+      width: 72%;
+      height: 72%
+    }
+    .unit img,
+    .bimg {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none
+    }
+    .bimg {
+      position: absolute;
+      inset: 0
+    }
+    .building {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: .7rem;
+      font-weight: 700;
+      pointer-events: none
+    }
+    .own1 .building {
+      color: var(--p1)
+    }
+    .own2 .building {
+      color: var(--p2)
+    }
+    .hp {
+      position: absolute;
+      bottom: 1px;
+      right: 2px;
+      z-index: 2;
+      font-size: .65rem;
+      color: var(--muted);
+      background: #fff;
+      padding: 0 2px;
+      border-radius: 3px;
+      pointer-events: none
+    }
+    .badge {
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      z-index: 2;
+      font-size: .6rem;
+      font-weight: 700;
+      background: #fff;
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 0 3px;
+      pointer-events: none
+    }
+    #controls {
+      min-height: 48px
+    }
+    .hint {
+      color: var(--muted);
+      font-size: .9rem;
+      margin-top: 4px
+    }
+    .diceButtons {
+      display: inline-block;
+      margin: 8px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px
+    }
+    .diceButtons div {
+      color: var(--muted);
+      font-size: .9rem
+    }
+    #log {
+      max-width: 620px;
+      margin: 10px auto;
+      text-align: left;
+      background: var(--panel);
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 12px 16px;
+      min-height: 80px;
+      font-size: .9rem;
+      line-height: 1.6;
+      color: var(--muted)
+    }
+    #log b {
+      color: var(--text)
+    }
+    #log div:first-child {
+      color: var(--text)
+    }
+    @media(max-width:600px) {
+      .unit {
+        font-size: .8rem
+      }
+      .building,
+      .hp,
+      .badge {
+        font-size: .5rem
+      }
+    }
+  </style>
 </head>
 <body>
-    <h1>Herr des Krieges</h1>
-    <div id="menu"></div>
-    <div id="game">
-        <div id="status"></div>
-        <div id="controls"></div>
-        <div id="board"></div>
-        <div id="diceArea"></div>
-        <div id="log"></div>
-    </div>
-    <script>
-        const W = 11, H = 11;
-        const menu = document.getElementById("menu");
-        const gameEl = document.getElementById("game");
-        const board = document.getElementById("board");
-        const controls = document.getElementById("controls");
-        const statusEl = document.getElementById("status");
-        const logbox = document.getElementById("log");
-        const diceArea = document.getElementById("diceArea");
-        let cells = [];
-        let phase = "buildings";
-        let player = 1;
-        let chosen = null;
-        let dragged = null;
-        let pendingAttack = null;
-        let turn = 1;
-        let logs = [];
-        let winner = 0;
-        let mode = "offline";
-        let me = 0;
-        let ws = null;
-        let rng = Math.random;
-        let uid = 0;
-        let undoStack = [];
-        const imgOk = {};
-        const buildingTypes = [["Festung", "F", 1], ["Kantine", "K", 1], ["Trainingslager", "L", 1], ["Kaserne", "B", 2], ["Mauer", "M", 6], ["Turm", "T", 2]];
-        const unitTypes = [["General", "G", 1], ["Offizier", "O", 5], ["Armee", "A", 3], ["Artillerie", "X", 2], ["Magier", "Z", 1]];
-        const remaining = { 1: {}, 2: {} };
-        for (let p = 1; p <= 2; p++) {
-            buildingTypes.forEach(([n, s, c]) => remaining[p][n] = c);
-            unitTypes.forEach(([n, s, c]) => remaining[p][n] = c);
+  <h1>Herr des Krieges</h1>
+  <div id="menu"></div>
+  <div id="game">
+    <div id="status"></div>
+    <div id="controls"></div>
+    <div id="board"></div>
+    <div id="diceArea"></div>
+    <div id="log"></div>
+  </div>
+  <script>
+    const W = 11, H = 11;
+    const menu = document.getElementById("menu");
+    const gameEl = document.getElementById("game");
+    const board = document.getElementById("board");
+    const controls = document.getElementById("controls");
+    const statusEl = document.getElementById("status");
+    const logbox = document.getElementById("log");
+    const diceArea = document.getElementById("diceArea");
+    let cells = [];
+    let phase = "buildings";
+    let player = 1;
+    let chosen = null;
+    let dragged = null;
+    let pendingAttack = null;
+    let turn = 1;
+    let logs = [];
+    let winner = 0;
+    let mode = "offline";
+    let me = 0;
+    let ws = null;
+    let rng = Math.random;
+    let uid = 0;
+    let undoStack = [];
+    const imgOk = {};
+    const buildingTypes = [["Festung", "F", 1], ["Kantine", "K", 1], ["Trainingslager", "L", 1], ["Kaserne", "B", 2], ["Mauer", "M", 6], ["Turm", "T", 2]];
+    const unitTypes = [["General", "G", 1], ["Offizier", "O", 5], ["Armee", "A", 3], ["Artillerie", "X", 2], ["Magier", "Z", 1]];
+    const remaining = { 1: {}, 2: {} };
+    for (let p = 1; p <= 2; p++) {
+      buildingTypes.forEach(([n, s, c]) => remaining[p][n] = c);
+      unitTypes.forEach(([n, s, c]) => remaining[p][n] = c);
+    }
+    for (let y = 0; y < H; y++)for (let x = 0; x < W; x++)cells.push({ x, y, building: null, unit: null });
+    const cellAt = (x, y) => cells[y * W + x];
+    function imgKey(o, kind, s) { return "p" + o + kind + s.toLowerCase() }
+    function imgSrc(k) { return "assets/" + k + ".png" }
+    function probe(k) {
+      const im = new Image();
+      im.onload = () => { imgOk[k] = true; if (gameEl.style.display === "block") render() };
+      im.onerror = () => { imgOk[k] = false };
+      im.src = imgSrc(k);
+    }
+    function preload() {
+      [1, 2].forEach(p => {
+        buildingTypes.forEach(([n, s]) => probe(imgKey(p, "b", s)));
+        unitTypes.forEach(([n, s]) => probe(imgKey(p, "t", s)));
+      });
+    }
+    function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
+    function sideName(p) { if (mode === "computer") return p === me ? "Du (Spieler 1)" : "Computer (Spieler 2)"; return mode === "online" && p === me ? "Du (Spieler " + p + ")" : "Spieler " + p; }
+    function log(s) { logs.unshift(s); logs = logs.slice(0, 12); logbox.replaceChildren(); logs.forEach(v => { const row = document.createElement("div"); const text = String(v); const parts = text.split(/(<b>|<\/b>)/g); let bold = false; parts.forEach(part => { if (part === "<b>") { bold = true; return } if (part === "</b>") { bold = false; return } if (!part) return; const node = bold ? document.createElement("b") : document.createTextNode(part); if (bold) { node.textContent = part; row.appendChild(node) } else row.appendChild(node) }); logbox.appendChild(row) }) }
+    function dist(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) }
+    function adj(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) }
+    function isOwnHalf(c, p) { return p === 1 ? c.x <= 4 : c.x >= 6 }
+    function roll(n) { return Math.floor(rng() * n) + 1 }
+    function diceFor(u) { return { General: 20, Armee: 20, Offizier: 6, Artillerie: 6, Magier: 10 }[u.name] || 6 }
+    function supportDice(u) { return { General: 20, Artillerie: 6, Magier: 10 }[u.name] || 6 }
+    function nearbyCells(c) { return cells.filter(q => q !== c && dist(q, c) <= 1) }
+    function supportUnits(c, p) { return nearbyCells(c).filter(q => q.unit && q.unit.owner === p && q.unit.name !== "Armee" && q.unit.name !== "Offizier") }
+    function supportArmies(c, p) { return cells.filter(q => q !== c && adj(q, c) === 1 && q.unit && q.unit.owner === p && q.unit.name === "Armee") }
+    function towerSupport(c, p) { return nearbyCells(c).filter(q => q.building && q.building.name === "Turm" && q.building.owner === p && q.unit && q.unit.name === "Offizier") }
+    function hasBuilding(p, name) { return cells.some(q => q.building && q.building.owner === p && q.building.name === name) }
+    function unitCell(id) { return cells.find(q => q.unit && q.unit.id === id) || null }
+    function armyAlive(o) { return o.arm != null && !!unitCell(o.arm) }
+    function armyLinked(a) { const oc = a.off != null ? unitCell(a.off) : null; return !!oc && oc.unit.arm === a.id }
+    function officerPenalty(c) {
+      const a = c.unit;
+      const oc = a.off != null ? unitCell(a.off) : null;
+      if (!oc || oc.unit.arm !== a.id) return "Offizier fehlt";
+      if (dist(oc, c) > 2) return "Offizier zu weit";
+      return "";
+    }
+    function mayAct() { return mode === "offline" || player === me }
+    function showMenu(html) {
+      gameEl.style.display = "none";
+      menu.style.display = "block";
+      menu.innerHTML = html;
+    }
+    function mainMenu() {
+      showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bCpu">Gegen Computer spielen</button><button id="bOn">Online spielen</button>');
+      document.getElementById("bOff").onclick = () => { mode = "offline"; me = 0; startGame() };
+      document.getElementById("bCpu").onclick = cpuMenu;
+      document.getElementById("bOn").onclick = onlineMenu;
+    }
+    function onlineMenu() {
+      showMenu('<h2>Online spielen</h2><button class="primary" id="bCr">Spiel erstellen</button><button id="bJo">Spiel beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
+      document.getElementById("bCr").onclick = () => connect(() => ws.send(JSON.stringify({ t: "create" })));
+      document.getElementById("bJo").onclick = joinMenu;
+      document.getElementById("bBack").onclick = mainMenu;
+    }
+    function joinMenu() {
+      showMenu('<h2>Spiel beitreten</h2><p>Gib den Code deines Mitspielers ein.</p><input class="codein" id="codeIn" maxlength="5" autocomplete="off"><button class="primary" id="bGo">Beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
+      const inp = document.getElementById("codeIn");
+      inp.focus();
+      const go = () => { const c = inp.value.trim().toUpperCase(); if (c.length < 5) { setErr("Der Code hat 5 Zeichen."); return } connect(() => ws.send(JSON.stringify({ t: "join", code: c }))) };
+      document.getElementById("bGo").onclick = go;
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") go() });
+      document.getElementById("bBack").onclick = onlineMenu;
+    }
+    function serverUrl() {
+      if (location.protocol === "http:" || location.protocol === "https:") return (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+      return "ws://localhost:3000";
+    }
+    function setErr(t) { const e = document.getElementById("err"); if (e) e.textContent = t }
+    function connect(onOpen) {
+      if (ws) { try { ws.close() } catch (e) { } }
+      setErr("Verbinde …");
+      try { ws = new WebSocket(serverUrl()) } catch (e) { setErr("Server nicht erreichbar."); return }
+      const sock = ws;
+      sock.onopen = () => { setErr(""); onOpen() };
+      sock.onerror = () => setErr("Server nicht erreichbar.");
+      sock.onclose = () => {
+        if (sock !== ws) return;
+        if (mode === "online" && phase !== "finished" && gameEl.style.display === "block") { log("Verbindung getrennt."); statusEl.textContent = "Verbindung getrennt"; statusEl.className = "" }
+        else if (menu.style.display !== "none") setErr("Verbindung getrennt.");
+      };
+      sock.onmessage = ev => {
+        let m; try { m = JSON.parse(ev.data) } catch (e) { setErr("Ungültige Servernachricht."); return }
+        if (!m || typeof m !== "object") return;
+        if (m.t === "created") {
+          showMenu('<h2>Spiel erstellt</h2><p>Gib diesen Code deinem Mitspieler:</p><div id="code">' + m.code + '</div><p>Warte auf den zweiten Spieler …</p><button id="bBack">Abbrechen</button>');
+          document.getElementById("bBack").onclick = () => { if (ws) ws.close(); ws = null; onlineMenu() };
+        } else if (m.t === "start") {
+          mode = "online"; me = m.you; startGame();
+        } else if (m.t === "error") {
+          setErr(m.msg);
+        } else if (m.t === "act") {
+          apply(m.a);
+        } else if (m.t === "left") {
+          log("Der Gegner hat das Spiel verlassen.");
+          if (phase !== "finished") { phase = "finished"; winner = me; pendingAttack = null }
+          render();
         }
-        for (let y = 0; y < H; y++)for (let x = 0; x < W; x++)cells.push({ x, y, building: null, unit: null });
-        const cellAt = (x, y) => cells[y * W + x];
-        function imgKey(o, kind, s) { return "p" + o + kind + s.toLowerCase() }
-        function imgSrc(k) { return "assets/" + k + ".png" }
-        function probe(k) {
-            const im = new Image();
-            im.onload = () => { imgOk[k] = true; if (gameEl.style.display === "block") render() };
-            im.onerror = () => { imgOk[k] = false };
+      };
+    }
+    function resetGameState() {
+      phase = "buildings"; player = 1; chosen = null; dragged = null; pendingAttack = null; turn = 1; logs = []; winner = 0; uid = 0; undoStack = []; rng = Math.random;
+      for (let i = 0; i < cells.length; i++) { cells[i].building = null; cells[i].unit = null }
+      for (let p = 1; p <= 2; p++)buildingTypes.concat(unitTypes).forEach(([n, s, c]) => remaining[p][n] = c);
+    }
+    function startGame() {
+      resetGameState();
+      menu.style.display = "none";
+      gameEl.style.display = "block";
+      logs = [];
+      log(mode === "online" ? "Verbunden. Du bist Spieler " + me + (me === 1 ? " (links)." : " (rechts).") : mode === "computer" ? "Computer-Gegner (" + lvlNames[level - 1] + "). Du bist Spieler 1 (links)." : "Offline-Spiel gestartet.");
+      render();
+    }
+    function render() {
+      board.innerHTML = "";
+      cells.forEach(c => {
+        const el = document.createElement("div");
+        el.className = "cell";
+        if (c.building) el.classList.add("hasb", "own" + c.building.owner);
+        if (c.unit) el.classList.add("p" + c.unit.owner);
+        if (c.unit && chosen === c) el.classList.add("selected");
+        if (c.building) {
+          const k = imgKey(c.building.owner, "b", c.building.symbol);
+          if (imgOk[k]) {
+            const im = document.createElement("img");
+            im.className = "bimg";
             im.src = imgSrc(k);
+            im.draggable = false;
+            el.appendChild(im);
+          } else {
+            const b = document.createElement("div");
+            b.className = "building";
+            b.textContent = c.building.symbol;
+            el.appendChild(b);
+          }
+          const hp = document.createElement("div");
+          hp.className = "hp";
+          hp.textContent = c.building.hp;
+          el.appendChild(hp);
         }
-        function preload() {
-            [1, 2].forEach(p => {
-                buildingTypes.forEach(([n, s]) => probe(imgKey(p, "b", s)));
-                unitTypes.forEach(([n, s]) => probe(imgKey(p, "t", s)));
-            });
+        if (c.unit) {
+          const u = document.createElement("div");
+          const k = imgKey(c.unit.owner, "t", c.unit.symbol);
+          u.className = "unit";
+          if (imgOk[k]) {
+            u.classList.add("img");
+            const im = document.createElement("img");
+            im.src = imgSrc(k);
+            im.draggable = false;
+            u.appendChild(im);
+          } else u.textContent = c.unit.symbol;
+          u.title = c.unit.name;
+          u.draggable = phase === "game" && c.unit.owner === player && !pendingAttack && mayAct();
+          u.addEventListener("dragstart", e => { dragged = c; e.dataTransfer.setData("text/plain", c.x + "," + c.y) });
+          u.addEventListener("dragend", () => dragged = null);
+          el.appendChild(u);
+          let bt = "";
+          if (c.unit.name === "Offizier" && c.unit.num) bt = String(c.unit.num);
+          else if (c.unit.name === "Armee" && armyLinked(c.unit)) {
+            bt = "O" + unitCell(c.unit.off).unit.num + (officerPenalty(c) ? " ½" : "");
+          }
+          if (bt) {
+            const bd = document.createElement("div");
+            bd.className = "badge";
+            bd.textContent = bt;
+            el.appendChild(bd);
+          }
         }
-        function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
-        function sideName(p) { if (mode === "computer") return p === me ? "Du (Spieler 1)" : "Computer (Spieler 2)"; return mode === "online" && p === me ? "Du (Spieler " + p + ")" : "Spieler " + p; }
-        function log(s) { logs.unshift(s); logs = logs.slice(0, 12); logbox.replaceChildren(); logs.forEach(v => { const row = document.createElement("div"); const text = String(v); const parts = text.split(/(<b>|<\/b>)/g); let bold = false; parts.forEach(part => { if (part === "<b>") { bold = true; return } if (part === "</b>") { bold = false; return } if (!part) return; const node = bold ? document.createElement("b") : document.createTextNode(part); if (bold) { node.textContent = part; row.appendChild(node) } else row.appendChild(node) }); logbox.appendChild(row) }) }
-        function dist(a, b) { return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) }
-        function adj(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) }
-        function isOwnHalf(c, p) { return p === 1 ? c.x <= 4 : c.x >= 6 }
-        function roll(n) { return Math.floor(rng() * n) + 1 }
-        function diceFor(u) { return { General: 20, Armee: 20, Offizier: 6, Artillerie: 6, Magier: 10 }[u.name] || 6 }
-        function supportDice(u) { return { General: 20, Artillerie: 6, Magier: 10 }[u.name] || 6 }
-        function nearbyCells(c) { return cells.filter(q => q !== c && dist(q, c) <= 1) }
-        function supportUnits(c, p) { return nearbyCells(c).filter(q => q.unit && q.unit.owner === p && q.unit.name !== "Armee" && q.unit.name !== "Offizier") }
-        function supportArmies(c, p) { return cells.filter(q => q !== c && adj(q, c) === 1 && q.unit && q.unit.owner === p && q.unit.name === "Armee") }
-        function towerSupport(c, p) { return nearbyCells(c).filter(q => q.building && q.building.name === "Turm" && q.building.owner === p && q.unit && q.unit.name === "Offizier") }
-        function hasBuilding(p, name) { return cells.some(q => q.building && q.building.owner === p && q.building.name === name) }
-        function unitCell(id) { return cells.find(q => q.unit && q.unit.id === id) || null }
-        function armyAlive(o) { return o.arm != null && !!unitCell(o.arm) }
-        function armyLinked(a) { const oc = a.off != null ? unitCell(a.off) : null; return !!oc && oc.unit.arm === a.id }
-        function officerPenalty(c) {
-            const a = c.unit;
-            const oc = a.off != null ? unitCell(a.off) : null;
-            if (!oc || oc.unit.arm !== a.id) return "Offizier fehlt";
-            if (dist(oc, c) > 2) return "Offizier zu weit";
-            return "";
+        el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("dragover") });
+        el.addEventListener("dragleave", () => el.classList.remove("dragover"));
+        el.addEventListener("drop", e => {
+          e.preventDefault();
+          el.classList.remove("dragover");
+          if (dragged) act({ t: "move", fx: dragged.x, fy: dragged.y, tx: c.x, ty: c.y });
+        });
+        el.addEventListener("click", () => clickCell(c));
+        board.appendChild(el);
+      });
+      updateStatus();
+      renderControls();
+      renderDice();
+      aiSchedule();
+    }
+    function updateStatus() {
+      if (phase === "finished") {
+        statusEl.textContent = "Spiel beendet – " + (winner ? sideName(winner) + " gewinnt" : "Unentschieden");
+        statusEl.className = "t" + winner;
+        return;
+      }
+      const w = phase === "buildings" ? " – Gebäude platzieren" : phase === "units" ? " – Einheiten platzieren" : phase === "assign" ? " – Armeen Offizieren zuweisen" : " – Zug " + turn;
+      statusEl.textContent = sideName(player) + w + (mode !== "offline" && player !== me ? (mode === "computer" ? " (denkt nach …)" : " (warten)") : "");
+      statusEl.className = "t" + player;
+    }
+    function reqMsg() {
+      const r = remaining[player];
+      if (phase === "buildings" && r.Festung > 0) return "Platziere mindestens die Festung.";
+      if (phase === "units") {
+        if (r.General > 0) return "Platziere den General.";
+        if (r.Armee >= unitTypes[2][2]) return "Platziere mindestens eine Armee.";
+      }
+      if (phase === "assign") {
+        const free = cells.filter(q => q.unit && q.unit.owner === player && q.unit.name === "Offizier" && !armyAlive(q.unit));
+        const open = cells.filter(q => q.unit && q.unit.owner === player && q.unit.name === "Armee" && !armyLinked(q.unit));
+        if (free.length && open.length) return "Weise jede Armee einem Offizier zu: erst die Armee, dann den Offizier anklicken.";
+      }
+      return "";
+    }
+    function renderControls() {
+      controls.innerHTML = "";
+      if (phase === "game" || phase === "finished") return;
+      if (!mayAct()) {
+        controls.textContent = "Der Gegner bereitet sich vor …";
+        return;
+      }
+      if (phase !== "assign") {
+        const list = phase === "buildings" ? buildingTypes : unitTypes;
+        const kind = phase === "buildings" ? "building" : "unit";
+        list.forEach(([n, s, c]) => {
+          if (remaining[player][n] > 0) {
+            const b = document.createElement("button");
+            b.textContent = n + " (" + remaining[player][n] + ")";
+            if (chosen && chosen.name === n) b.classList.add("sel");
+            b.onclick = () => { chosen = { type: kind, name: n, symbol: s }; renderControls() };
+            controls.appendChild(b);
+          }
+        });
+      }
+      const msg = reqMsg();
+      const un = document.createElement("button");
+      un.textContent = "Rückgängig";
+      un.disabled = !undoStack.length;
+      un.onclick = () => act({ t: "undo" });
+      controls.appendChild(un);
+      const next = document.createElement("button");
+      next.className = "primary";
+      next.textContent = "Weiter";
+      next.disabled = !!msg;
+      next.onclick = () => act({ t: "next" });
+      controls.appendChild(next);
+      const hint = document.createElement("div");
+      hint.className = "hint";
+      hint.textContent = msg || (phase === "assign" ? "Optional: weitere Zuweisungen ändern, dann weiter." : "");
+      controls.appendChild(hint);
+    }
+    function renderDice() {
+      diceArea.innerHTML = "";
+      if (!pendingAttack) return;
+      const box = document.createElement("div");
+      box.className = "diceButtons";
+      const owners = pendingAttack.targetUnit ? [pendingAttack.from.unit.owner, pendingAttack.targetUnit.owner] : [pendingAttack.from.unit.owner];
+      if (!pendingAttack.targetUnit) {
+        const l = document.createElement("div");
+        l.textContent = sideName(owners[0]) + " greift Gebäude an";
+        box.appendChild(l);
+      }
+      owners.forEach(p => {
+        if (pendingAttack.targetUnit) {
+          const l = document.createElement("div");
+          l.textContent = sideName(p);
+          box.appendChild(l);
         }
-        function mayAct() { return mode === "offline" || player === me }
-        function showMenu(html) {
-            gameEl.style.display = "none";
-            menu.style.display = "block";
-            menu.innerHTML = html;
-        }
-        function mainMenu() {
-            showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bCpu">Gegen Computer spielen</button><button id="bOn">Online spielen</button>');
-            document.getElementById("bOff").onclick = () => { mode = "offline"; me = 0; startGame() };
-            document.getElementById("bCpu").onclick = cpuMenu;
-            document.getElementById("bOn").onclick = onlineMenu;
-        }
-        function onlineMenu() {
-            showMenu('<h2>Online spielen</h2><button class="primary" id="bCr">Spiel erstellen</button><button id="bJo">Spiel beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
-            document.getElementById("bCr").onclick = () => connect(() => ws.send(JSON.stringify({ t: "create" })));
-            document.getElementById("bJo").onclick = joinMenu;
-            document.getElementById("bBack").onclick = mainMenu;
-        }
-        function joinMenu() {
-            showMenu('<h2>Spiel beitreten</h2><p>Gib den Code deines Mitspielers ein.</p><input class="codein" id="codeIn" maxlength="5" autocomplete="off"><button class="primary" id="bGo">Beitreten</button><button id="bBack">Zurück</button><div class="err" id="err"></div>');
-            const inp = document.getElementById("codeIn");
-            inp.focus();
-            const go = () => { const c = inp.value.trim().toUpperCase(); if (c.length < 5) { setErr("Der Code hat 5 Zeichen."); return } connect(() => ws.send(JSON.stringify({ t: "join", code: c }))) };
-            document.getElementById("bGo").onclick = go;
-            inp.addEventListener("keydown", e => { if (e.key === "Enter") go() });
-            document.getElementById("bBack").onclick = onlineMenu;
-        }
-        function serverUrl() {
-            if (location.protocol === "http:" || location.protocol === "https:") return (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
-            return "ws://localhost:3000";
-        }
-        function setErr(t) { const e = document.getElementById("err"); if (e) e.textContent = t }
-        function connect(onOpen) {
-            if (ws) { try { ws.close() } catch (e) { } }
-            setErr("Verbinde …");
-            try { ws = new WebSocket(serverUrl()) } catch (e) { setErr("Server nicht erreichbar."); return }
-            const sock = ws;
-            sock.onopen = () => { setErr(""); onOpen() };
-            sock.onerror = () => setErr("Server nicht erreichbar.");
-            sock.onclose = () => {
-                if (sock !== ws) return;
-                if (mode === "online" && phase !== "finished" && gameEl.style.display === "block") { log("Verbindung getrennt."); statusEl.textContent = "Verbindung getrennt"; statusEl.className = "" }
-                else if (menu.style.display !== "none") setErr("Verbindung getrennt.");
-            };
-            sock.onmessage = ev => {
-                let m; try { m = JSON.parse(ev.data) } catch (e) { setErr("Ungültige Servernachricht."); return }
-                if (!m || typeof m !== "object") return;
-                if (m.t === "created") {
-                    showMenu('<h2>Spiel erstellt</h2><p>Gib diesen Code deinem Mitspieler:</p><div id="code">' + m.code + '</div><p>Warte auf den zweiten Spieler …</p><button id="bBack">Abbrechen</button>');
-                    document.getElementById("bBack").onclick = () => { if (ws) ws.close(); ws = null; onlineMenu() };
-                } else if (m.t === "start") {
-                    mode = "online"; me = m.you; startGame();
-                } else if (m.t === "error") {
-                    setErr(m.msg);
-                } else if (m.t === "act") {
-                    apply(m.a);
-                } else if (m.t === "left") {
-                    log("Der Gegner hat das Spiel verlassen.");
-                    if (phase !== "finished") { phase = "finished"; winner = me; pendingAttack = null }
-                    render();
-                }
-            };
-        }
-        function resetGameState() {
-            phase = "buildings"; player = 1; chosen = null; dragged = null; pendingAttack = null; turn = 1; logs = []; winner = 0; uid = 0; undoStack = []; rng = Math.random;
-            for (let i = 0; i < cells.length; i++) { cells[i].building = null; cells[i].unit = null }
-            for (let p = 1; p <= 2; p++)buildingTypes.concat(unitTypes).forEach(([n, s, c]) => remaining[p][n] = c);
-        }
-        function startGame() {
-            resetGameState();
-            menu.style.display = "none";
-            gameEl.style.display = "block";
-            logs = [];
-            log(mode === "online" ? "Verbunden. Du bist Spieler " + me + (me === 1 ? " (links)." : " (rechts).") : mode === "computer" ? "Computer-Gegner (" + lvlNames[level - 1] + "). Du bist Spieler 1 (links)." : "Offline-Spiel gestartet.");
+        const b = document.createElement("button");
+        const r = pendingAttack.rolls[p];
+        b.textContent = r === null ? (mode !== "offline" && p !== me ? "Gegner würfelt …" : "Würfeln") : "Ergebnis: " + r;
+        b.disabled = r !== null || (mode !== "offline" && p !== me);
+        b.onclick = () => act({ t: "roll", p });
+        box.appendChild(b);
+      });
+      diceArea.appendChild(box);
+    }
+    function clickCell(c) {
+      if (phase === "buildings" || phase === "units") {
+        act({ t: "place", x: c.x, y: c.y, c: chosen && chosen.type ? chosen : null });
+        return;
+      }
+      if (!mayAct() || pendingAttack) return;
+      if (phase === "assign") {
+        if (c.unit && c.unit.owner === player) {
+          if (c.unit.name === "Armee") {
+            chosen = c;
             render();
+          } else if (c.unit.name === "Offizier" && chosen && chosen.unit && chosen.unit.name === "Armee") {
+            act({ t: "assign", ax: chosen.x, ay: chosen.y, ox: c.x, oy: c.y });
+          }
         }
-        function render() {
-            board.innerHTML = "";
-            cells.forEach(c => {
-                const el = document.createElement("div");
-                el.className = "cell";
-                if (c.building) el.classList.add("hasb", "own" + c.building.owner);
-                if (c.unit) el.classList.add("p" + c.unit.owner);
-                if (c.unit && chosen === c) el.classList.add("selected");
-                if (c.building) {
-                    const k = imgKey(c.building.owner, "b", c.building.symbol);
-                    if (imgOk[k]) {
-                        const im = document.createElement("img");
-                        im.className = "bimg";
-                        im.src = imgSrc(k);
-                        im.draggable = false;
-                        el.appendChild(im);
-                    } else {
-                        const b = document.createElement("div");
-                        b.className = "building";
-                        b.textContent = c.building.symbol;
-                        el.appendChild(b);
-                    }
-                    const hp = document.createElement("div");
-                    hp.className = "hp";
-                    hp.textContent = c.building.hp;
-                    el.appendChild(hp);
-                }
-                if (c.unit) {
-                    const u = document.createElement("div");
-                    const k = imgKey(c.unit.owner, "t", c.unit.symbol);
-                    u.className = "unit";
-                    if (imgOk[k]) {
-                        u.classList.add("img");
-                        const im = document.createElement("img");
-                        im.src = imgSrc(k);
-                        im.draggable = false;
-                        u.appendChild(im);
-                    } else u.textContent = c.unit.symbol;
-                    u.title = c.unit.name;
-                    u.draggable = phase === "game" && c.unit.owner === player && !pendingAttack && mayAct();
-                    u.addEventListener("dragstart", e => { dragged = c; e.dataTransfer.setData("text/plain", c.x + "," + c.y) });
-                    u.addEventListener("dragend", () => dragged = null);
-                    el.appendChild(u);
-                    let bt = "";
-                    if (c.unit.name === "Offizier" && c.unit.num) bt = String(c.unit.num);
-                    else if (c.unit.name === "Armee" && armyLinked(c.unit)) {
-                        bt = "O" + unitCell(c.unit.off).unit.num + (officerPenalty(c) ? " ½" : "");
-                    }
-                    if (bt) {
-                        const bd = document.createElement("div");
-                        bd.className = "badge";
-                        bd.textContent = bt;
-                        el.appendChild(bd);
-                    }
-                }
-                el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("dragover") });
-                el.addEventListener("dragleave", () => el.classList.remove("dragover"));
-                el.addEventListener("drop", e => {
-                    e.preventDefault();
-                    el.classList.remove("dragover");
-                    if (dragged) act({ t: "move", fx: dragged.x, fy: dragged.y, tx: c.x, ty: c.y });
-                });
-                el.addEventListener("click", () => clickCell(c));
-                board.appendChild(el);
+        return;
+      }
+      if (phase !== "game") return;
+      if (c.unit && c.unit.owner === player) {
+        chosen = c;
+        render();
+      } else if (chosen) {
+        act({ t: "move", fx: chosen.x, fy: chosen.y, tx: c.x, ty: c.y });
+      }
+    }
+    function act(a, ai) {
+      if (phase === "finished") return;
+      if (a.t === "roll") {
+        if (mode !== "offline" && a.p !== me && !ai) return;
+        a.seed = Math.floor(Math.random() * 4294967296);
+      } else if (!ai && !mayAct()) return;
+      if (!apply(a)) return;
+      if (mode === "online" && ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: "act", a })) } catch (e) { log("Aktion konnte nicht übertragen werden.") } }
+    }
+    function snapshot() { return JSON.stringify({ c: cells.map(c => [c.building, c.unit]), r: remaining, u: uid }) }
+    function restore(s) {
+      const d = JSON.parse(s);
+      d.c.forEach((v, i) => { cells[i].building = v[0]; cells[i].unit = v[1] });
+      remaining[1] = d.r[1];
+      remaining[2] = d.r[2];
+      uid = d.u;
+    }
+    function undo() {
+      if (phase !== "buildings" && phase !== "units" && phase !== "assign") return false;
+      if (!undoStack.length) return false;
+      restore(undoStack.pop());
+      if (chosen && !chosen.type) chosen = null;
+      return true;
+    }
+    function apply(a) {
+      let ok = false;
+      const snap = a.t === "place" || a.t === "assign" ? snapshot() : null;
+      if (a.t === "undo") ok = undo();
+      else if (a.t === "place") { const c = cellAt(a.x, a.y); if (c) ok = place(c, a.c) }
+      else if (a.t === "assign") { const ac = cellAt(a.ax, a.ay), oc = cellAt(a.ox, a.oy); if (ac && oc) ok = assign(ac, oc) }
+      else if (a.t === "next") ok = nextPhase();
+      else if (a.t === "move") { const f = cellAt(a.fx, a.fy), t = cellAt(a.tx, a.ty); if (f && t) ok = moveOrAttack(f, t) }
+      else if (a.t === "roll") {
+        const old = rng;
+        rng = mulberry32(a.seed);
+        ok = rollPlayer(a.p);
+        rng = old;
+      }
+      if (ok && snap) undoStack.push(snap);
+      if (ok) render();
+      return ok;
+    }
+    function place(c, ch) {
+      if (!ch || !isOwnHalf(c, player)) return false;
+      if (remaining[player][ch.name] <= 0) return false;
+      if (ch.type === "building") {
+        if (phase !== "buildings" || c.building || c.unit) return false;
+        c.building = { name: ch.name, symbol: ch.symbol, owner: player, hp: 6 };
+      } else {
+        if (phase !== "units" || c.unit) return false;
+        if (ch.name === "General") {
+          const f = cells.find(q => q.building && q.building.name === "Festung" && q.building.owner === player);
+          if (!f || f.unit) return false;
+          c = f;
+        } else if (ch.name === "Offizier") {
+          if (c.building && c.building.name !== "Turm" && c.building.name !== "Trainingslager") return false;
+        } else if (c.building) return false;
+        const nu = { name: ch.name, symbol: ch.symbol, owner: player, hp: 6, id: ++uid };
+        if (ch.name === "Offizier") { nu.num = unitTypes[1][2] - remaining[player].Offizier + 1; nu.arm = null; nu.wait = 0 }
+        if (ch.name === "Armee") nu.off = null;
+        c.unit = nu;
+      }
+      remaining[player][ch.name]--;
+      return true;
+    }
+    function assign(ac, oc) {
+      if (phase !== "assign") return false;
+      const a = ac.unit;
+      const o = oc.unit;
+      if (!a || !o || a.owner !== player || o.owner !== player || a.name !== "Armee" || o.name !== "Offizier") return false;
+      const oldO = a.off != null ? unitCell(a.off) : null;
+      if (oldO && oldO.unit.arm === a.id) oldO.unit.arm = null;
+      const oldA = o.arm != null ? unitCell(o.arm) : null;
+      if (oldA && oldA.unit.off === o.id) oldA.unit.off = null;
+      a.off = o.id;
+      o.arm = a.id;
+      chosen = null;
+      return true;
+    }
+    function nextPhase() {
+      if (phase !== "buildings" && phase !== "units" && phase !== "assign") return false;
+      if (reqMsg()) return false;
+      chosen = null;
+      undoStack = [];
+      if (phase === "buildings") {
+        if (player === 1) player = 2;
+        else { phase = "units"; player = 1 }
+      } else if (phase === "units") {
+        if (player === 1) player = 2;
+        else { phase = "assign"; player = 1 }
+      } else {
+        if (player === 1) player = 2;
+        else { phase = "game"; player = 1; turn = 1 }
+      }
+      return true;
+    }
+    function actionType(from, to) {
+      const u = from.unit;
+      if (!u || from === to || dist(from, to) !== 1) return null;
+      if (to.unit) {
+        if (to.unit.owner === u.owner) return null;
+        if (u.name === "Armee" && adj(from, to) !== 1) return null;
+        return "attack";
+      }
+      if (to.building) {
+        if (to.building.owner !== u.owner) {
+          if (u.name === "Armee" && adj(from, to) !== 1) return null;
+          return "attackB";
+        }
+        if (!(u.name === "Offizier" && (to.building.name === "Turm" || to.building.name === "Trainingslager"))) return null;
+      }
+      if ((u.name === "Armee" || u.name === "Artillerie") && adj(from, to) !== 1) return null;
+      return "move";
+    }
+    function canAct(p) {
+      return cells.some(c => c.unit && c.unit.owner === p && nearbyCells(c).some(q => actionType(c, q)));
+    }
+    function moveOrAttack(from, to) {
+      if (phase !== "game" || pendingAttack) return false;
+      if (!from.unit || from.unit.owner !== player) return false;
+      const t = actionType(from, to);
+      if (!t) return false;
+      if (t === "attack") {
+        pendingAttack = { from, targetUnit: to.unit, targetCell: to, targetBuilding: null, rolls: { 1: null, 2: null } };
+        chosen = null;
+        return true;
+      }
+      if (t === "attackB") {
+        pendingAttack = { from, targetUnit: null, targetCell: to, targetBuilding: to.building, rolls: { 1: null, 2: null } };
+        chosen = null;
+        return true;
+      }
+      const u = from.unit;
+      to.unit = u;
+      from.unit = null;
+      u.wait = 0;
+      endTurn(u);
+      return true;
+    }
+    function spawnArmy(c, o) {
+      const s = o.owner === 1 ? 1 : -1;
+      const dirs = [[s, 0], [-s, 0], [0, 1], [0, -1], [s, 1], [s, -1], [-s, 1], [-s, -1]];
+      for (const [dx, dy] of dirs) {
+        const x = c.x + dx;
+        const y = c.y + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const q = cellAt(x, y);
+        if (q.unit || q.building) continue;
+        const a = { name: "Armee", symbol: "A", owner: o.owner, hp: 6, id: ++uid, off: o.id };
+        q.unit = a;
+        o.arm = a.id;
+        log(sideName(o.owner) + ": Offizier " + o.num + " hat eine neue Armee ausgebildet.");
+        return true;
+      }
+      return false;
+    }
+    function tickCamps(p, actor) {
+      cells.forEach(c => {
+        const u = c.unit;
+        if (!u || u.owner !== p || u.name !== "Offizier") return;
+        if (u === actor || !c.building || c.building.name !== "Trainingslager" || c.building.owner !== p || armyAlive(u)) { u.wait = 0; return }
+        u.wait = (u.wait || 0) + 1;
+        if (u.wait >= 2 && spawnArmy(c, u)) u.wait = 0;
+      });
+    }
+    function endTurn(actor) {
+      chosen = null;
+      pendingAttack = null;
+      const p = player;
+      const o = p === 1 ? 2 : 1;
+      tickCamps(p, actor);
+      turn++;
+      if (canAct(o)) player = o;
+      else if (canAct(p)) log(sideName(o) + " kann nicht ziehen – " + sideName(p) + " ist wieder dran.");
+      else {
+        phase = "finished";
+        winner = 0;
+        log("Kein Spieler kann ziehen. Unentschieden.");
+      }
+    }
+    function rollPlayer(p) {
+      if (!pendingAttack || pendingAttack.rolls[p] !== null) return false;
+      let c;
+      if (pendingAttack.targetUnit) {
+        if (p !== pendingAttack.from.unit.owner && p !== pendingAttack.targetUnit.owner) return false;
+        c = p === pendingAttack.from.unit.owner ? pendingAttack.from : pendingAttack.targetCell;
+      } else {
+        if (p !== pendingAttack.from.unit.owner) return false;
+        c = pendingAttack.from;
+      }
+      const u = c.unit;
+      if (!u) return false;
+      let base = roll(diceFor(u));
+      let details = ["Grundwurf " + base];
+      let total = base;
+      if (!hasBuilding(p, "Kantine")) {
+        total = Math.floor(total / 2);
+        details.push("ohne Kantine /2");
+      }
+      if (u.name === "Armee") {
+        if (!hasBuilding(p, "Kaserne")) {
+          total = Math.floor(total / 2);
+          details.push("ohne Kaserne /2");
+        }
+        const pen = officerPenalty(c);
+        if (pen) {
+          total = Math.floor(total / 2);
+          details.push(pen + " /2");
+        }
+      }
+      for (const q of supportUnits(c, p)) {
+        const n = roll(supportDice(q.unit));
+        total += n;
+        details.push(q.unit.name + " +" + n);
+      }
+      if (u.name === "Armee") {
+        for (const q of supportArmies(c, p)) {
+          const n = roll(20);
+          total += n;
+          details.push("Armee +" + n);
+        }
+      }
+      for (const q of towerSupport(c, p)) {
+        const n = roll(6);
+        total += n;
+        details.push("Turm +" + n);
+      }
+      pendingAttack.rolls[p] = total;
+      log("<b>" + sideName(p) + "</b>: " + details.join(", ") + " = " + total);
+      if (pendingAttack.targetUnit) {
+        if (pendingAttack.rolls[1] !== null && pendingAttack.rolls[2] !== null) resolveAttack();
+      } else resolveBuildingAttack();
+      return true;
+    }
+    function resolveAttack() {
+      const { from, targetCell, rolls, targetUnit } = pendingAttack;
+      const actor = from.unit;
+      const attacker = actor.owner;
+      const defender = targetUnit.owner;
+      if (rolls[attacker] > rolls[defender]) {
+        targetCell.unit = null;
+        log(sideName(attacker) + " gewinnt den Kampf.");
+        if (targetUnit.name === "General") {
+          phase = "finished";
+          winner = attacker;
+          log("Der General wurde besiegt. Spiel beendet.");
+        }
+      } else if (rolls[defender] > rolls[attacker]) {
+        from.unit = null;
+        log(sideName(defender) + " gewinnt den Kampf.");
+        if (actor.name === "General") {
+          phase = "finished";
+          winner = defender;
+          log("Der General wurde besiegt. Spiel beendet.");
+        }
+      } else {
+        log("Unentschieden. Beide Figuren bleiben.");
+      }
+      pendingAttack = null;
+      chosen = null;
+      if (phase !== "finished") endTurn(actor);
+    }
+    function resolveBuildingAttack() {
+      const { from, targetCell, targetBuilding, rolls } = pendingAttack;
+      if (!from.unit || !targetBuilding) return;
+      const actor = from.unit;
+      const attackTotal = rolls[actor.owner];
+      let defenseTotal = 0;
+      for (const q of supportUnits(targetCell, targetBuilding.owner)) defenseTotal += roll(supportDice(q.unit));
+      for (const q of towerSupport(targetCell, targetBuilding.owner)) defenseTotal += roll(6);
+      log("Angriff: " + attackTotal + " gegen Gebäudewert " + targetBuilding.hp + " + Verteidigung " + defenseTotal);
+      if (attackTotal > targetBuilding.hp + defenseTotal) {
+        targetCell.building = null;
+        log(targetBuilding.name + " wurde zerstört.");
+      } else {
+        log(targetBuilding.name + " hält stand.");
+      }
+      pendingAttack = null;
+      chosen = null;
+      endTurn(actor);
+    }
+    let aiTimer = null;
+    let level = 3;
+    const lvlNames = ["Sehr leicht", "Leicht", "Mittel", "Schwer", "Sehr schwer"];
+    function aiParams() {
+      return { k: [.8, 1.2, 1.5, 1.8, 2][level - 1], l: [1, .8, .7, .6, .5][level - 1], d: [0, 0, 10, 20, 30][level - 1], n: [6, 3, 1.2, .5, .15][level - 1], z: [0, 0, .5, .8, 1][level - 1], t: [0, 0, 1, 1, 1][level - 1] };
+    }
+    function cpuMenu() {
+      showMenu('<h2>Gegen Computer</h2><p>Schwierigkeit:</p><div id="lvl"></div><input type="range" id="lvlIn" min="1" max="5" step="1" value="' + level + '"><button class="primary" id="bStart">Spiel starten</button><button id="bBack">Zurück</button>');
+      const inp = document.getElementById("lvlIn");
+      const out = document.getElementById("lvl");
+      const upd = () => { level = +inp.value; out.textContent = level + " – " + lvlNames[level - 1] };
+      inp.oninput = upd;
+      upd();
+      document.getElementById("bStart").onclick = () => { mode = "computer"; me = 1; startGame() };
+      document.getElementById("bBack").onclick = mainMenu;
+    }
+    const pick = a => a.length ? a[Math.floor(Math.random() * a.length)] : null;
+    const wp = d => 1 / (1 + Math.exp(-d / 4.5));
+    const unitValue = u => ({ General: 1000, Armee: 25, Offizier: 12, Artillerie: 15, Magier: 15 }[u.name] || 10);
+    const buildingValue = b => ({ Festung: 40, Kantine: 30, Kaserne: 20, Trainingslager: 20, Turm: 10, Mauer: 5 }[b.name] || 5);
+    function freeOwn(test) { return cells.filter(c => isOwnHalf(c, 2) && !c.building && !c.unit && (!test || test(c))) }
+    function aiNeeded() {
+      if (mode !== "computer" || phase === "finished") return false;
+      const pa = pendingAttack;
+      if (pa) return pa.rolls[2] === null && (pa.from.unit.owner === 2 || (!!pa.targetUnit && pa.targetUnit.owner === 2));
+      return player === 2;
+    }
+    function aiSchedule() {
+      if (aiTimer || !aiNeeded()) return;
+      aiTimer = setTimeout(() => { aiTimer = null; aiStep() }, phase === "game" ? 800 : 400);
+    }
+    function aiStep() {
+      if (!aiNeeded()) return;
+      if (pendingAttack) { act({ t: "roll", p: 2 }, true); return }
+      if (phase === "buildings") aiBuildings();
+      else if (phase === "units") aiUnits();
+      else if (phase === "assign") aiAssign();
+      else aiMove2();
+    }
+    function aiPlace(kind, n, s, list) {
+      const c = pick(list) || pick(freeOwn());
+      if (!c) return null;
+      act({ t: "place", x: c.x, y: c.y, c: { type: kind, name: n, symbol: s } }, true);
+      return c;
+    }
+    function aiBuildings() {
+      aiPlace("building", "Festung", "F", freeOwn(c => c.x >= 9 && c.y >= 3 && c.y <= 7));
+      if (level > 1) aiPlace("building", "Kantine", "K", freeOwn(c => c.x >= 8));
+      aiPlace("building", "Trainingslager", "L", freeOwn(c => c.x >= 8));
+      for (let i = 0; i < 2; i++)aiPlace("building", "Kaserne", "B", freeOwn(c => c.x >= 8));
+      for (let i = 0; i < 2; i++)aiPlace("building", "Turm", "T", freeOwn(c => c.x >= 7 && c.x <= 8));
+      for (let i = 0; i < 6; i++)aiPlace("building", "Mauer", "M", freeOwn(c => c.x === 6));
+      act({ t: "next" }, true);
+    }
+    function aiUnits() {
+      const f = cells.find(q => q.building && q.building.name === "Festung" && q.building.owner === 2);
+      act({ t: "place", x: f.x, y: f.y, c: { type: "unit", name: "General", symbol: "G" } }, true);
+      for (let i = 0; i < 3; i++) {
+        const a = aiPlace("unit", "Armee", "A", freeOwn(c => c.x <= 8));
+        if (a) aiPlace("unit", "Offizier", "O", level >= 3 ? cells.filter(q => isOwnHalf(q, 2) && !q.unit && q !== a && dist(q, a) <= 2 && (!q.building || q.building.name === "Turm" || q.building.name === "Trainingslager")) : []);
+      }
+      for (let i = 0; i < 2; i++)aiPlace("unit", "Offizier", "O", cells.filter(q => isOwnHalf(q, 2) && !q.unit && q.building && (q.building.name === "Turm" || q.building.name === "Trainingslager")));
+      const ac = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee");
+      const sup = () => freeOwn(c => level >= 3 ? ac.some(a => dist(a, c) <= 1) : c.x >= 7 && c.x <= 9);
+      for (let i = 0; i < 2; i++)aiPlace("unit", "Artillerie", "X", sup());
+      aiPlace("unit", "Magier", "Z", sup());
+      act({ t: "next" }, true);
+    }
+    function aiAssign() {
+      const offs = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Offizier" && !armyAlive(q.unit));
+      cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee" && !armyLinked(q.unit)).forEach(a => {
+        offs.sort((x, y) => dist(x, a) - dist(y, a));
+        const o = offs.shift();
+        if (o) act({ t: "assign", ax: a.x, ay: a.y, ox: o.x, oy: o.y }, true);
+      });
+      act({ t: "next" }, true);
+    }
+    function estRoll(c, p) {
+      const u = c.unit;
+      let t = (diceFor(u) + 1) / 2;
+      if (!hasBuilding(p, "Kantine")) t /= 2;
+      if (u.name === "Armee") {
+        if (!hasBuilding(p, "Kaserne")) t /= 2;
+        if (officerPenalty(c)) t /= 2;
+        supportArmies(c, p).forEach(() => t += 10.5);
+      }
+      supportUnits(c, p).forEach(q => t += (supportDice(q.unit) + 1) / 2);
+      towerSupport(c, p).forEach(() => t += 3.5);
+      return t;
+    }
+    function aiMove2() {
+      const enemies = cells.filter(q => q.unit && q.unit.owner === 1);
+      const own = cells.filter(q => q.unit && q.unit.owner === 2);
+      if (!own.length) return;
+      const enemyGeneral = enemies.find(q => q.unit.name === "General");
+      const ownGeneral = own.find(q => q.unit.name === "General");
+      const ownArmies = own.filter(q => q.unit.name === "Armee");
+      const enemyArmies = enemies.filter(q => q.unit.name === "Armee");
+      const enemyOfficers = enemies.filter(q => q.unit.name === "Offizier");
+      const P = aiParams();
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      const distTo = (list, c) => list.length ? Math.min(...list.map(x => dist(x, c))) : 12;
+      const threatenedBy = (c, list) => list.filter(e => actionType(e, c) === "attack");
+      const value = u => ({ General: 2000, Armee: 70, Offizier: 65, Artillerie: 45, Magier: 50 }[u.name] || 30);
+      const expectedWin = (a, b) => wp((estRoll(a, 2) - estRoll(b, 1)) * 1.15);
+      const enemyCanAttack = (c) => enemies.some(e => dist(e, c) <= 1 && (e.unit.name !== "Armee" || adj(e, c) === 1));
+      const enemyCanAttackGeneral = (c) => enemies.some(e => e.unit.name !== "General" && dist(e, c) <= 1 && (e.unit.name !== "Armee" || adj(e, c) === 1));
+      const ownArmyFor = (u) => u.off != null ? unitCell(u.off) : null;
+      const ownOfficerFor = (u) => u.arm != null ? unitCell(u.arm) : null;
+      const goalFor = (u, c) => {
+        if (enemyGeneral) return enemyGeneral;
+        if (u.name === "General") return ownArmies.length ? ownArmies[0] : enemies[0] || null;
+        if (u.name === "Offizier") return ownOfficerFor(u) || ownArmies.find(a => !armyLinked(a.unit)) || enemyGeneral || enemies[0] || null;
+        if (u.name === "Armee") return enemyOfficers.length ? enemyOfficers.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : enemies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null);
+        return enemies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null);
+      };
+      const positionScore = (u, c, q) => {
+        const goal = goalFor(u, c);
+        const oldGoal = goal ? dist(c, goal) : 10, newGoal = goal ? dist(q, goal) : oldGoal;
+        const progress = oldGoal - newGoal;
+        const oldEnemy = distTo(enemies, c), newEnemy = distTo(enemies, q);
+        const nearestArmy = distTo(ownArmies.filter(a => a !== c), q);
+        let score = progress * 15;
+        if (u.name === "General") {
+          score += progress * 5;
+          score += distTo(ownArmies, c) - distTo(ownArmies, q);
+          if (enemyCanAttackGeneral(q)) score -= 260;
+          if (enemies.some(e => e.unit.name === "General" && dist(e, q) <= 2)) score -= 100;
+          score -= Math.max(0, 4 - distTo(ownArmies, q)) * 8;
+          return score;
+        }
+        if (u.name === "Armee") {
+          const officer = ownOfficerFor(u);
+          if (officer && officer.unit && officer.unit.arm === u.id) {
+            const oldD = dist(officer, c), newD = dist(officer, q);
+            score += (oldD - newD) * 8;
+            if (newD > 2) score -= 25 + (newD - 2) * 18;
+            else score += 10;
+          } else score -= 25;
+          score += (oldEnemy - newEnemy) * 4;
+          score += Math.max(0, 4 - nearestArmy) * 2;
+          if (enemyCanAttack(q)) score -= 30;
+          if (enemyCanAttackGeneral(q)) score -= 20;
+          if (q.building && q.building.owner === 1) score += 5;
+          return score;
+        }
+        if (u.name === "Offizier") {
+          const army = ownOfficerFor(u);
+          if (army && army.unit && army.unit.off === u.id) {
+            const d = dist(army, c), nd = dist(army, q);
+            score += (d - nd) * 10;
+            if (nd > 2) score -= 40 + (nd - 2) * 20;
+            else score += 12;
+          } else {
+            const unlinked = ownArmies.filter(a => !armyLinked(a.unit));
+            score += unlinked.length ? Math.max(0, 8 - distTo(unlinked, q)) * 3 : -5;
+          }
+          if (q.building && q.building.owner === 2 && (q.building.name === "Trainingslager" || q.building.name === "Turm")) score += 10;
+          if (enemyCanAttack(q)) score -= 35;
+          return score;
+        }
+        score += (oldEnemy - newEnemy) * 4;
+        score += progress * 4;
+        score += Math.max(0, 5 - nearestArmy) * 3;
+        if (u.name === "Artillerie") score += Math.max(0, 4 - newEnemy) * 3;
+        if (enemyCanAttack(q)) score -= 35;
+        return score;
+      };
+      let best = null, bs = -Infinity;
+      for (const c of own) {
+        const u = c.unit;
+        for (const q of nearbyCells(c)) {
+          const t = actionType(c, q); if (!t) continue;
+          let score = -Infinity;
+          if (t === "attack") {
+            const victim = q.unit, chance = expectedWin(c, q);
+            const lossRisk = 1 - chance;
+            score = chance * value(victim) * 2.8 - lossRisk * value(u) * 1.65;
+            score += chance * 35;
+            if (victim.name === "General") score += chance * 6000;
+            if (victim.name === "Offizier") score += chance * (victim.arm != null ? 450 : 220);
+            if (victim.name === "Armee" && victim.off != null) score += chance * 150;
+            if (u.name === "General") score -= lossRisk * 5000;
+            if (u.name === "Armee" && officerPenalty(c)) score -= 80;
+            if (ownGeneral && dist(q, ownGeneral) <= 2) score += chance * 45;
+            if (chance < .30) score -= 80;
+            if (chance > .72) score += 90;
+          } else if (t === "attackB") {
+            let defense = 0;
+            supportUnits(q, 1).forEach(r => defense += (supportDice(r.unit) + 1) / 2);
+            towerSupport(q, 1).forEach(() => defense += 3.5);
+            const chance = wp((estRoll(c, 2) - q.building.hp - defense) * 1.1);
+            score = chance * buildingValue(q.building) * 2.2 - 15;
+            if (q.building.name === "Festung") score += chance * 120;
+            if (q.building.name === "Trainingslager") score += chance * 70;
+            if (q.building.name === "Kaserne" || q.building.name === "Kantine") score += chance * 60;
+          } else {
+            score = positionScore(u, c, q);
+            const threats = threatenedBy(q, enemies);
+            for (const e of threats) {
+              const hypothetical = { x: q.x, y: q.y, unit: u };
+              const chance = wp((estRoll(e, 1) - estRoll(hypothetical, 2)) * 1.1);
+              score -= chance * value(u) * 1.25;
+              if (u.name === "General") score -= chance * 2200;
+            }
+            if (ownGeneral && u.name !== "General" && dist(q, ownGeneral) <= 2) score += 3;
+            if (q.building && q.building.owner === 2) score += 3;
+            if (q.building && q.building.owner === 1) score += 8;
+            if (enemyGeneral && dist(q, enemyGeneral) <= 2) score += 10;
+            if (enemyCanAttackGeneral(q) && u.name !== "General") score -= 15;
+          }
+          if (u.name === "General" && t !== "attack") score -= enemyCanAttack(q) ? 250 : 0;
+          score += Math.random() * P.n;
+          if (score > bs) { bs = score; best = { c, q, t, score }; }
+        }
+      }
+      if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+    }
+    function aiMove() {
+      const gen = cells.find(q => q.unit && q.unit.owner === 1 && q.unit.name === "General");
+      const arms = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee");
+      const dn = x => arms.length ? Math.min(...arms.map(a => dist(a, x))) : 0;
+      const P = aiParams();
+      const gen2 = cells.find(q => q.unit && q.unit.owner === 2 && q.unit.name === "General");
+      let best = null;
+      let bs = -1e9;
+      cells.forEach(c => {
+        const u = c.unit;
+        if (!u || u.owner !== 2) return;
+        nearbyCells(c).forEach(q => {
+          const t = actionType(c, q);
+          if (!t) return;
+          let s;
+          if (t === "attack") {
+            const p = wp(estRoll(c, 2) - estRoll(q, 1));
+            s = p * unitValue(q.unit) * P.k - (1 - p) * (u.name === "General" ? 1000 : unitValue(u) * P.l);
+            if (gen2 && dist(q, gen2) <= 2) s += P.d;
+          } else if (t === "attackB") {
+            let d = 0;
+            supportUnits(q, 1).forEach(r => d += (supportDice(r.unit) + 1) / 2);
+            s = wp(estRoll(c, 2) - q.building.hp - d) * buildingValue(q.building) * .6;
+          } else {
+            const gd = gen ? dist(c, gen) - dist(q, gen) : 0;
+            if (u.name === "General") s = -3;
+            else if (u.name === "Offizier") {
+              const ac = u.arm != null ? unitCell(u.arm) : null;
+              if (ac && ac.unit.off === u.id) s = (dist(ac, c) - dist(ac, q)) * 1.2 - (dist(ac, q) > 2 ? 2 : 0);
+              else s = q.building && q.building.name === "Trainingslager" ? 3 : -1;
+            } else if (u.name === "Armee") {
+              const oc = u.off != null ? unitCell(u.off) : null;
+              s = gd * .8 - (oc && oc.unit.arm === u.id && dist(oc, q) > 2 ? 3 : 0);
+            } else s = (dn(c) - dn(q)) + gd * .2;
+            if (P.z > 0) cells.forEach(e => {
+              if (!e.unit || e.unit.owner !== 1 || dist(e, q) > 1) return;
+              if ((e.unit.name === "Armee" || e.unit.name === "Artillerie") && adj(e, q) !== 1) return;
+              s -= (1 - wp(estRoll(c, 2) - estRoll(e, 1))) * unitValue(u) * .7 * P.z;
             });
-            updateStatus();
-            renderControls();
-            renderDice();
-            aiSchedule();
-        }
-        function updateStatus() {
-            if (phase === "finished") {
-                statusEl.textContent = "Spiel beendet – " + (winner ? sideName(winner) + " gewinnt" : "Unentschieden");
-                statusEl.className = "t" + winner;
-                return;
-            }
-            const w = phase === "buildings" ? " – Gebäude platzieren" : phase === "units" ? " – Einheiten platzieren" : phase === "assign" ? " – Armeen Offizieren zuweisen" : " – Zug " + turn;
-            statusEl.textContent = sideName(player) + w + (mode !== "offline" && player !== me ? (mode === "computer" ? " (denkt nach …)" : " (warten)") : "");
-            statusEl.className = "t" + player;
-        }
-        function reqMsg() {
-            const r = remaining[player];
-            if (phase === "buildings" && r.Festung > 0) return "Platziere mindestens die Festung.";
-            if (phase === "units") {
-                if (r.General > 0) return "Platziere den General.";
-                if (r.Armee >= unitTypes[2][2]) return "Platziere mindestens eine Armee.";
-            }
-            if (phase === "assign") {
-                const free = cells.filter(q => q.unit && q.unit.owner === player && q.unit.name === "Offizier" && !armyAlive(q.unit));
-                const open = cells.filter(q => q.unit && q.unit.owner === player && q.unit.name === "Armee" && !armyLinked(q.unit));
-                if (free.length && open.length) return "Weise jede Armee einem Offizier zu: erst die Armee, dann den Offizier anklicken.";
-            }
-            return "";
-        }
-        function renderControls() {
-            controls.innerHTML = "";
-            if (phase === "game" || phase === "finished") return;
-            if (!mayAct()) {
-                controls.textContent = "Der Gegner bereitet sich vor …";
-                return;
-            }
-            if (phase !== "assign") {
-                const list = phase === "buildings" ? buildingTypes : unitTypes;
-                const kind = phase === "buildings" ? "building" : "unit";
-                list.forEach(([n, s, c]) => {
-                    if (remaining[player][n] > 0) {
-                        const b = document.createElement("button");
-                        b.textContent = n + " (" + remaining[player][n] + ")";
-                        if (chosen && chosen.name === n) b.classList.add("sel");
-                        b.onclick = () => { chosen = { type: kind, name: n, symbol: s }; renderControls() };
-                        controls.appendChild(b);
-                    }
-                });
-            }
-            const msg = reqMsg();
-            const un = document.createElement("button");
-            un.textContent = "Rückgängig";
-            un.disabled = !undoStack.length;
-            un.onclick = () => act({ t: "undo" });
-            controls.appendChild(un);
-            const next = document.createElement("button");
-            next.className = "primary";
-            next.textContent = "Weiter";
-            next.disabled = !!msg;
-            next.onclick = () => act({ t: "next" });
-            controls.appendChild(next);
-            const hint = document.createElement("div");
-            hint.className = "hint";
-            hint.textContent = msg || (phase === "assign" ? "Optional: weitere Zuweisungen ändern, dann weiter." : "");
-            controls.appendChild(hint);
-        }
-        function renderDice() {
-            diceArea.innerHTML = "";
-            if (!pendingAttack) return;
-            const box = document.createElement("div");
-            box.className = "diceButtons";
-            const owners = pendingAttack.targetUnit ? [pendingAttack.from.unit.owner, pendingAttack.targetUnit.owner] : [pendingAttack.from.unit.owner];
-            if (!pendingAttack.targetUnit) {
-                const l = document.createElement("div");
-                l.textContent = sideName(owners[0]) + " greift Gebäude an";
-                box.appendChild(l);
-            }
-            owners.forEach(p => {
-                if (pendingAttack.targetUnit) {
-                    const l = document.createElement("div");
-                    l.textContent = sideName(p);
-                    box.appendChild(l);
-                }
-                const b = document.createElement("button");
-                const r = pendingAttack.rolls[p];
-                b.textContent = r === null ? (mode !== "offline" && p !== me ? "Gegner würfelt …" : "Würfeln") : "Ergebnis: " + r;
-                b.disabled = r !== null || (mode !== "offline" && p !== me);
-                b.onclick = () => act({ t: "roll", p });
-                box.appendChild(b);
-            });
-            diceArea.appendChild(box);
-        }
-        function clickCell(c) {
-            if (phase === "buildings" || phase === "units") {
-                act({ t: "place", x: c.x, y: c.y, c: chosen && chosen.type ? chosen : null });
-                return;
-            }
-            if (!mayAct() || pendingAttack) return;
-            if (phase === "assign") {
-                if (c.unit && c.unit.owner === player) {
-                    if (c.unit.name === "Armee") {
-                        chosen = c;
-                        render();
-                    } else if (c.unit.name === "Offizier" && chosen && chosen.unit && chosen.unit.name === "Armee") {
-                        act({ t: "assign", ax: chosen.x, ay: chosen.y, ox: c.x, oy: c.y });
-                    }
-                }
-                return;
-            }
-            if (phase !== "game") return;
-            if (c.unit && c.unit.owner === player) {
-                chosen = c;
-                render();
-            } else if (chosen) {
-                act({ t: "move", fx: chosen.x, fy: chosen.y, tx: c.x, ty: c.y });
-            }
-        }
-        function act(a, ai) {
-            if (phase === "finished") return;
-            if (a.t === "roll") {
-                if (mode !== "offline" && a.p !== me && !ai) return;
-                a.seed = Math.floor(Math.random() * 4294967296);
-            } else if (!ai && !mayAct()) return;
-            if (!apply(a)) return;
-            if (mode === "online" && ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: "act", a })) } catch (e) { log("Aktion konnte nicht übertragen werden.") } }
-        }
-        function snapshot() { return JSON.stringify({ c: cells.map(c => [c.building, c.unit]), r: remaining, u: uid }) }
-        function restore(s) {
-            const d = JSON.parse(s);
-            d.c.forEach((v, i) => { cells[i].building = v[0]; cells[i].unit = v[1] });
-            remaining[1] = d.r[1];
-            remaining[2] = d.r[2];
-            uid = d.u;
-        }
-        function undo() {
-            if (phase !== "buildings" && phase !== "units" && phase !== "assign") return false;
-            if (!undoStack.length) return false;
-            restore(undoStack.pop());
-            if (chosen && !chosen.type) chosen = null;
-            return true;
-        }
-        function apply(a) {
-            let ok = false;
-            const snap = a.t === "place" || a.t === "assign" ? snapshot() : null;
-            if (a.t === "undo") ok = undo();
-            else if (a.t === "place") { const c = cellAt(a.x, a.y); if (c) ok = place(c, a.c) }
-            else if (a.t === "assign") { const ac = cellAt(a.ax, a.ay), oc = cellAt(a.ox, a.oy); if (ac && oc) ok = assign(ac, oc) }
-            else if (a.t === "next") ok = nextPhase();
-            else if (a.t === "move") { const f = cellAt(a.fx, a.fy), t = cellAt(a.tx, a.ty); if (f && t) ok = moveOrAttack(f, t) }
-            else if (a.t === "roll") {
-                const old = rng;
-                rng = mulberry32(a.seed);
-                ok = rollPlayer(a.p);
-                rng = old;
-            }
-            if (ok && snap) undoStack.push(snap);
-            if (ok) render();
-            return ok;
-        }
-        function place(c, ch) {
-            if (!ch || !isOwnHalf(c, player)) return false;
-            if (remaining[player][ch.name] <= 0) return false;
-            if (ch.type === "building") {
-                if (phase !== "buildings" || c.building || c.unit) return false;
-                c.building = { name: ch.name, symbol: ch.symbol, owner: player, hp: 6 };
-            } else {
-                if (phase !== "units" || c.unit) return false;
-                if (ch.name === "General") {
-                    const f = cells.find(q => q.building && q.building.name === "Festung" && q.building.owner === player);
-                    if (!f || f.unit) return false;
-                    c = f;
-                } else if (ch.name === "Offizier") {
-                    if (c.building && c.building.name !== "Turm" && c.building.name !== "Trainingslager") return false;
-                } else if (c.building) return false;
-                const nu = { name: ch.name, symbol: ch.symbol, owner: player, hp: 6, id: ++uid };
-                if (ch.name === "Offizier") { nu.num = unitTypes[1][2] - remaining[player].Offizier + 1; nu.arm = null; nu.wait = 0 }
-                if (ch.name === "Armee") nu.off = null;
-                c.unit = nu;
-            }
-            remaining[player][ch.name]--;
-            return true;
-        }
-        function assign(ac, oc) {
-            if (phase !== "assign") return false;
-            const a = ac.unit;
-            const o = oc.unit;
-            if (!a || !o || a.owner !== player || o.owner !== player || a.name !== "Armee" || o.name !== "Offizier") return false;
-            const oldO = a.off != null ? unitCell(a.off) : null;
-            if (oldO && oldO.unit.arm === a.id) oldO.unit.arm = null;
-            const oldA = o.arm != null ? unitCell(o.arm) : null;
-            if (oldA && oldA.unit.off === o.id) oldA.unit.off = null;
-            a.off = o.id;
-            o.arm = a.id;
-            chosen = null;
-            return true;
-        }
-        function nextPhase() {
-            if (phase !== "buildings" && phase !== "units" && phase !== "assign") return false;
-            if (reqMsg()) return false;
-            chosen = null;
-            undoStack = [];
-            if (phase === "buildings") {
-                if (player === 1) player = 2;
-                else { phase = "units"; player = 1 }
-            } else if (phase === "units") {
-                if (player === 1) player = 2;
-                else { phase = "assign"; player = 1 }
-            } else {
-                if (player === 1) player = 2;
-                else { phase = "game"; player = 1; turn = 1 }
-            }
-            return true;
-        }
-        function actionType(from, to) {
-            const u = from.unit;
-            if (!u || from === to || dist(from, to) !== 1) return null;
-            if (to.unit) {
-                if (to.unit.owner === u.owner) return null;
-                if (u.name === "Armee" && adj(from, to) !== 1) return null;
-                return "attack";
-            }
-            if (to.building) {
-                if (to.building.owner !== u.owner) {
-                    if (u.name === "Armee" && adj(from, to) !== 1) return null;
-                    return "attackB";
-                }
-                if (!(u.name === "Offizier" && (to.building.name === "Turm" || to.building.name === "Trainingslager"))) return null;
-            }
-            if ((u.name === "Armee" || u.name === "Artillerie") && adj(from, to) !== 1) return null;
-            return "move";
-        }
-        function canAct(p) {
-            return cells.some(c => c.unit && c.unit.owner === p && nearbyCells(c).some(q => actionType(c, q)));
-        }
-        function moveOrAttack(from, to) {
-            if (phase !== "game" || pendingAttack) return false;
-            if (!from.unit || from.unit.owner !== player) return false;
-            const t = actionType(from, to);
-            if (!t) return false;
-            if (t === "attack") {
-                pendingAttack = { from, targetUnit: to.unit, targetCell: to, targetBuilding: null, rolls: { 1: null, 2: null } };
-                chosen = null;
-                return true;
-            }
-            if (t === "attackB") {
-                pendingAttack = { from, targetUnit: null, targetCell: to, targetBuilding: to.building, rolls: { 1: null, 2: null } };
-                chosen = null;
-                return true;
-            }
-            const u = from.unit;
-            to.unit = u;
-            from.unit = null;
-            u.wait = 0;
-            endTurn(u);
-            return true;
-        }
-        function spawnArmy(c, o) {
-            const s = o.owner === 1 ? 1 : -1;
-            const dirs = [[s, 0], [-s, 0], [0, 1], [0, -1], [s, 1], [s, -1], [-s, 1], [-s, -1]];
-            for (const [dx, dy] of dirs) {
-                const x = c.x + dx;
-                const y = c.y + dy;
-                if (x < 0 || y < 0 || x >= W || y >= H) continue;
-                const q = cellAt(x, y);
-                if (q.unit || q.building) continue;
-                const a = { name: "Armee", symbol: "A", owner: o.owner, hp: 6, id: ++uid, off: o.id };
-                q.unit = a;
-                o.arm = a.id;
-                log(sideName(o.owner) + ": Offizier " + o.num + " hat eine neue Armee ausgebildet.");
-                return true;
-            }
-            return false;
-        }
-        function tickCamps(p, actor) {
-            cells.forEach(c => {
-                const u = c.unit;
-                if (!u || u.owner !== p || u.name !== "Offizier") return;
-                if (u === actor || !c.building || c.building.name !== "Trainingslager" || c.building.owner !== p || armyAlive(u)) { u.wait = 0; return }
-                u.wait = (u.wait || 0) + 1;
-                if (u.wait >= 2 && spawnArmy(c, u)) u.wait = 0;
-            });
-        }
-        function endTurn(actor) {
-            chosen = null;
-            pendingAttack = null;
-            const p = player;
-            const o = p === 1 ? 2 : 1;
-            tickCamps(p, actor);
-            turn++;
-            if (canAct(o)) player = o;
-            else if (canAct(p)) log(sideName(o) + " kann nicht ziehen – " + sideName(p) + " ist wieder dran.");
-            else {
-                phase = "finished";
-                winner = 0;
-                log("Kein Spieler kann ziehen. Unentschieden.");
-            }
-        }
-        function rollPlayer(p) {
-            if (!pendingAttack || pendingAttack.rolls[p] !== null) return false;
-            let c;
-            if (pendingAttack.targetUnit) {
-                if (p !== pendingAttack.from.unit.owner && p !== pendingAttack.targetUnit.owner) return false;
-                c = p === pendingAttack.from.unit.owner ? pendingAttack.from : pendingAttack.targetCell;
-            } else {
-                if (p !== pendingAttack.from.unit.owner) return false;
-                c = pendingAttack.from;
-            }
-            const u = c.unit;
-            if (!u) return false;
-            let base = roll(diceFor(u));
-            let details = ["Grundwurf " + base];
-            let total = base;
-            if (!hasBuilding(p, "Kantine")) {
-                total = Math.floor(total / 2);
-                details.push("ohne Kantine /2");
-            }
-            if (u.name === "Armee") {
-                if (!hasBuilding(p, "Kaserne")) {
-                    total = Math.floor(total / 2);
-                    details.push("ohne Kaserne /2");
-                }
-                const pen = officerPenalty(c);
-                if (pen) {
-                    total = Math.floor(total / 2);
-                    details.push(pen + " /2");
-                }
-            }
-            for (const q of supportUnits(c, p)) {
-                const n = roll(supportDice(q.unit));
-                total += n;
-                details.push(q.unit.name + " +" + n);
-            }
-            if (u.name === "Armee") {
-                for (const q of supportArmies(c, p)) {
-                    const n = roll(20);
-                    total += n;
-                    details.push("Armee +" + n);
-                }
-            }
-            for (const q of towerSupport(c, p)) {
-                const n = roll(6);
-                total += n;
-                details.push("Turm +" + n);
-            }
-            pendingAttack.rolls[p] = total;
-            log("<b>" + sideName(p) + "</b>: " + details.join(", ") + " = " + total);
-            if (pendingAttack.targetUnit) {
-                if (pendingAttack.rolls[1] !== null && pendingAttack.rolls[2] !== null) resolveAttack();
-            } else resolveBuildingAttack();
-            return true;
-        }
-        function resolveAttack() {
-            const { from, targetCell, rolls, targetUnit } = pendingAttack;
-            const actor = from.unit;
-            const attacker = actor.owner;
-            const defender = targetUnit.owner;
-            if (rolls[attacker] > rolls[defender]) {
-                targetCell.unit = null;
-                log(sideName(attacker) + " gewinnt den Kampf.");
-                if (targetUnit.name === "General") {
-                    phase = "finished";
-                    winner = attacker;
-                    log("Der General wurde besiegt. Spiel beendet.");
-                }
-            } else if (rolls[defender] > rolls[attacker]) {
-                from.unit = null;
-                log(sideName(defender) + " gewinnt den Kampf.");
-                if (actor.name === "General") {
-                    phase = "finished";
-                    winner = defender;
-                    log("Der General wurde besiegt. Spiel beendet.");
-                }
-            } else {
-                log("Unentschieden. Beide Figuren bleiben.");
-            }
-            pendingAttack = null;
-            chosen = null;
-            if (phase !== "finished") endTurn(actor);
-        }
-        function resolveBuildingAttack() {
-            const { from, targetCell, targetBuilding, rolls } = pendingAttack;
-            if (!from.unit || !targetBuilding) return;
-            const actor = from.unit;
-            const attackTotal = rolls[actor.owner];
-            let defenseTotal = 0;
-            for (const q of supportUnits(targetCell, targetBuilding.owner)) defenseTotal += roll(supportDice(q.unit));
-            for (const q of towerSupport(targetCell, targetBuilding.owner)) defenseTotal += roll(6);
-            log("Angriff: " + attackTotal + " gegen Gebäudewert " + targetBuilding.hp + " + Verteidigung " + defenseTotal);
-            if (attackTotal > targetBuilding.hp + defenseTotal) {
-                targetCell.building = null;
-                log(targetBuilding.name + " wurde zerstört.");
-            } else {
-                log(targetBuilding.name + " hält stand.");
-            }
-            pendingAttack = null;
-            chosen = null;
-            endTurn(actor);
-        }
-        let aiTimer = null;
-        let level = 3;
-        const lvlNames = ["Sehr leicht", "Leicht", "Mittel", "Schwer", "Sehr schwer"];
-        function aiParams() {
-            return { k: [.8, 1.2, 1.5, 1.8, 2][level - 1], l: [1, .8, .7, .6, .5][level - 1], d: [0, 0, 10, 20, 30][level - 1], n: [6, 3, 1.2, .5, .15][level - 1], z: [0, 0, .5, .8, 1][level - 1], t: [0, 0, 1, 1, 1][level - 1] };
-        }
-        function cpuMenu() {
-            showMenu('<h2>Gegen Computer</h2><p>Schwierigkeit:</p><div id="lvl"></div><input type="range" id="lvlIn" min="1" max="5" step="1" value="' + level + '"><button class="primary" id="bStart">Spiel starten</button><button id="bBack">Zurück</button>');
-            const inp = document.getElementById("lvlIn");
-            const out = document.getElementById("lvl");
-            const upd = () => { level = +inp.value; out.textContent = level + " – " + lvlNames[level - 1] };
-            inp.oninput = upd;
-            upd();
-            document.getElementById("bStart").onclick = () => { mode = "computer"; me = 1; startGame() };
-            document.getElementById("bBack").onclick = mainMenu;
-        }
-        const pick = a => a.length ? a[Math.floor(Math.random() * a.length)] : null;
-        const wp = d => 1 / (1 + Math.exp(-d / 4.5));
-        const unitValue = u => ({ General: 1000, Armee: 25, Offizier: 12, Artillerie: 15, Magier: 15 }[u.name] || 10);
-        const buildingValue = b => ({ Festung: 40, Kantine: 30, Kaserne: 20, Trainingslager: 20, Turm: 10, Mauer: 5 }[b.name] || 5);
-        function freeOwn(test) { return cells.filter(c => isOwnHalf(c, 2) && !c.building && !c.unit && (!test || test(c))) }
-        function aiNeeded() {
-            if (mode !== "computer" || phase === "finished") return false;
-            const pa = pendingAttack;
-            if (pa) return pa.rolls[2] === null && (pa.from.unit.owner === 2 || (!!pa.targetUnit && pa.targetUnit.owner === 2));
-            return player === 2;
-        }
-        function aiSchedule() {
-            if (aiTimer || !aiNeeded()) return;
-            aiTimer = setTimeout(() => { aiTimer = null; aiStep() }, phase === "game" ? 800 : 400);
-        }
-        function aiStep() {
-            if (!aiNeeded()) return;
-            if (pendingAttack) { act({ t: "roll", p: 2 }, true); return }
-            if (phase === "buildings") aiBuildings();
-            else if (phase === "units") aiUnits();
-            else if (phase === "assign") aiAssign();
-            else aiMove2();
-        }
-        function aiPlace(kind, n, s, list) {
-            const c = pick(list) || pick(freeOwn());
-            if (!c) return null;
-            act({ t: "place", x: c.x, y: c.y, c: { type: kind, name: n, symbol: s } }, true);
-            return c;
-        }
-        function aiBuildings() {
-            aiPlace("building", "Festung", "F", freeOwn(c => c.x >= 9 && c.y >= 3 && c.y <= 7));
-            if (level > 1) aiPlace("building", "Kantine", "K", freeOwn(c => c.x >= 8));
-            aiPlace("building", "Trainingslager", "L", freeOwn(c => c.x >= 8));
-            for (let i = 0; i < 2; i++)aiPlace("building", "Kaserne", "B", freeOwn(c => c.x >= 8));
-            for (let i = 0; i < 2; i++)aiPlace("building", "Turm", "T", freeOwn(c => c.x >= 7 && c.x <= 8));
-            for (let i = 0; i < 6; i++)aiPlace("building", "Mauer", "M", freeOwn(c => c.x === 6));
-            act({ t: "next" }, true);
-        }
-        function aiUnits() {
-            const f = cells.find(q => q.building && q.building.name === "Festung" && q.building.owner === 2);
-            act({ t: "place", x: f.x, y: f.y, c: { type: "unit", name: "General", symbol: "G" } }, true);
-            for (let i = 0; i < 3; i++) {
-                const a = aiPlace("unit", "Armee", "A", freeOwn(c => c.x <= 8));
-                if (a) aiPlace("unit", "Offizier", "O", level >= 3 ? cells.filter(q => isOwnHalf(q, 2) && !q.unit && q !== a && dist(q, a) <= 2 && (!q.building || q.building.name === "Turm" || q.building.name === "Trainingslager")) : []);
-            }
-            for (let i = 0; i < 2; i++)aiPlace("unit", "Offizier", "O", cells.filter(q => isOwnHalf(q, 2) && !q.unit && q.building && (q.building.name === "Turm" || q.building.name === "Trainingslager")));
-            const ac = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee");
-            const sup = () => freeOwn(c => level >= 3 ? ac.some(a => dist(a, c) <= 1) : c.x >= 7 && c.x <= 9);
-            for (let i = 0; i < 2; i++)aiPlace("unit", "Artillerie", "X", sup());
-            aiPlace("unit", "Magier", "Z", sup());
-            act({ t: "next" }, true);
-        }
-        function aiAssign() {
-            const offs = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Offizier" && !armyAlive(q.unit));
-            cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee" && !armyLinked(q.unit)).forEach(a => {
-                offs.sort((x, y) => dist(x, a) - dist(y, a));
-                const o = offs.shift();
-                if (o) act({ t: "assign", ax: a.x, ay: a.y, ox: o.x, oy: o.y }, true);
-            });
-            act({ t: "next" }, true);
-        }
-        function estRoll(c, p) {
-            const u = c.unit;
-            let t = (diceFor(u) + 1) / 2;
-            if (!hasBuilding(p, "Kantine")) t /= 2;
-            if (u.name === "Armee") {
-                if (!hasBuilding(p, "Kaserne")) t /= 2;
-                if (officerPenalty(c)) t /= 2;
-                supportArmies(c, p).forEach(() => t += 10.5);
-            }
-            supportUnits(c, p).forEach(q => t += (supportDice(q.unit) + 1) / 2);
-            towerSupport(c, p).forEach(() => t += 3.5);
-            return t;
-        }
-        function aiMove2() {
-            const P = aiParams();
-            const enemies = cells.filter(q => q.unit && q.unit.owner === 1);
-            const own = cells.filter(q => q.unit && q.unit.owner === 2);
-            if (!own.length || !enemies.length) return;
-            const enemyGeneral = enemies.find(q => q.unit.name === "General");
-            const ownGeneral = own.find(q => q.unit.name === "General");
-            const ownArmies = own.filter(q => q.unit.name === "Armee");
-            const enemyArmies = enemies.filter(q => q.unit.name === "Armee");
-            const distTo = (list, c) => list.length ? Math.min(...list.map(x => dist(x, c))) : 12;
-            const threatened = (c) => enemies.some(e => actionType(e, c) === "attack");
-            const goal = enemyGeneral || enemies.reduce((a, b) => dist(b, ownGeneral || own[0]) < dist(a, ownGeneral || own[0]) ? b : a, enemies[0]);
-            const expectedWin = (a, b) => wp(estRoll(a, 2) - estRoll(b, 1));
-            let best = null, bs = -1e9;
-            for (const c of own) {
-                const u = c.unit;
-                for (const q of nearbyCells(c)) {
-                    const t = actionType(c, q); if (!t) continue;
-                    let score = -1e6;
-                    if (t === "attack") {
-                        const chance = expectedWin(c, q), victim = q.unit;
-                        const value = unitValue(victim);
-                        score = chance * (value * P.k + 18) - (1 - chance) * (unitValue(u) * P.l + (u.name === "General" ? 1000 : 0));
-                        if (victim.name === "General") score += chance * 1800;
-                        if (victim.name === "Offizier" && armyLinked(victim)) score += chance * 30;
-                        if (ownGeneral && dist(q, ownGeneral) <= 3) score += chance * P.d;
-                    } else if (t === "attackB") {
-                        let defense = 0;
-                        supportUnits(q, 1).forEach(r => defense += (supportDice(r.unit) + 1) / 2);
-                        towerSupport(q, 1).forEach(() => defense += 3.5);
-                        const chance = wp(estRoll(c, 2) - q.building.hp - defense);
-                        score = chance * buildingValue(q.building) * .65;
-                        if (q.building.name === "Festung") score += chance * 35;
-                    } else {
-                        const oldEnemyDist = distTo(enemies, c), newEnemyDist = distTo(enemies, q);
-                        const oldGoalDist = goal ? dist(c, goal) : oldEnemyDist, newGoalDist = goal ? dist(q, goal) : newEnemyDist;
-                        const advance = oldGoalDist - newGoalDist;
-                        if (u.name === "General") {
-                            score = advance * 2.2 - 1;
-                            if (threatened(q)) score -= 50;
-                            if (ownArmies.length) score += (distTo(ownArmies, c) - distTo(ownArmies, q)) * 2;
-                        } else if (u.name === "Offizier") {
-                            const army = u.arm != null ? unitCell(u.arm) : null;
-                            if (army && army.unit && army.unit.off === u.id) {
-                                score = (dist(army, c) - dist(army, q)) * 4;
-                                if (dist(army, q) > 2) score -= 8;
-                            } else score = q.building && q.building.name === "Trainingslager" ? 3 : -5;
-                        } else if (u.name === "Armee") {
-                            const officer = u.off != null ? unitCell(u.off) : null;
-                            score = advance * 4 + (oldEnemyDist - newEnemyDist) * 1.5;
-                            if (officer && officer.unit && officer.unit.arm === u.id) {
-                                score -= Math.max(0, dist(officer, q) - 2) * 4;
-                                score += (dist(officer, c) - dist(officer, q)) * 2;
-                            }
-                            score += P.t * 2.5 * ownArmies.filter(a => a !== c && adj(a, q) === 1).length;
-                            if (threatened(q)) score -= 12;
-                        } else {
-                            score = (distTo(ownArmies, c) - distTo(ownArmies, q)) * 2 + advance * .8;
-                            if (u.name === "Artillerie") score += (newEnemyDist - oldEnemyDist) * .25;
-                            if (threatened(q)) score -= 12;
-                        }
-                        if (ownGeneral && u.name !== "General" && dist(q, ownGeneral) <= 2) score += 2;
-                        if (q.building && q.building.owner === 2) score += 1;
-                        if (q.building && q.building.owner === 1) score += 2;
-                    }
-                    if (P.z > 0 && t !== "attack") {
-                        for (const e of enemies) {
-                            if (dist(e, q) > 1 || actionType(e, q) !== "attack") continue;
-                            const chance = wp(estRoll(e, 1) - estRoll(c, 2));
-                            score -= chance * unitValue(u) * P.z;
-                            if (u.name === "General") score -= chance * 1000 * P.z;
-                        }
-                    }
-                    score += Math.random() * P.n;
-                    if (score > bs) { bs = score; best = { c, q, t, score }; }
-                }
-            }
-            if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
-        }
-        function aiMove() {
-            const gen = cells.find(q => q.unit && q.unit.owner === 1 && q.unit.name === "General");
-            const arms = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee");
-            const dn = x => arms.length ? Math.min(...arms.map(a => dist(a, x))) : 0;
-            const P = aiParams();
-            const gen2 = cells.find(q => q.unit && q.unit.owner === 2 && q.unit.name === "General");
-            let best = null;
-            let bs = -1e9;
-            cells.forEach(c => {
-                const u = c.unit;
-                if (!u || u.owner !== 2) return;
-                nearbyCells(c).forEach(q => {
-                    const t = actionType(c, q);
-                    if (!t) return;
-                    let s;
-                    if (t === "attack") {
-                        const p = wp(estRoll(c, 2) - estRoll(q, 1));
-                        s = p * unitValue(q.unit) * P.k - (1 - p) * (u.name === "General" ? 1000 : unitValue(u) * P.l);
-                        if (gen2 && dist(q, gen2) <= 2) s += P.d;
-                    } else if (t === "attackB") {
-                        let d = 0;
-                        supportUnits(q, 1).forEach(r => d += (supportDice(r.unit) + 1) / 2);
-                        s = wp(estRoll(c, 2) - q.building.hp - d) * buildingValue(q.building) * .6;
-                    } else {
-                        const gd = gen ? dist(c, gen) - dist(q, gen) : 0;
-                        if (u.name === "General") s = -3;
-                        else if (u.name === "Offizier") {
-                            const ac = u.arm != null ? unitCell(u.arm) : null;
-                            if (ac && ac.unit.off === u.id) s = (dist(ac, c) - dist(ac, q)) * 1.2 - (dist(ac, q) > 2 ? 2 : 0);
-                            else s = q.building && q.building.name === "Trainingslager" ? 3 : -1;
-                        } else if (u.name === "Armee") {
-                            const oc = u.off != null ? unitCell(u.off) : null;
-                            s = gd * .8 - (oc && oc.unit.arm === u.id && dist(oc, q) > 2 ? 3 : 0);
-                        } else s = (dn(c) - dn(q)) + gd * .2;
-                        if (P.z > 0) cells.forEach(e => {
-                            if (!e.unit || e.unit.owner !== 1 || dist(e, q) > 1) return;
-                            if ((e.unit.name === "Armee" || e.unit.name === "Artillerie") && adj(e, q) !== 1) return;
-                            s -= (1 - wp(estRoll(c, 2) - estRoll(e, 1))) * unitValue(u) * .7 * P.z;
-                        });
-                    }
-                    s += Math.random() * P.n;
-                    if (s > bs) { bs = s; best = { c, q } }
-                });
-            });
-            if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
-        }
-        preload();
-        mainMenu();
-    </script>
+          }
+          s += Math.random() * P.n;
+          if (s > bs) { bs = s; best = { c, q } }
+        });
+      });
+      if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+    }
+    preload();
+    mainMenu();
+  </script>
 </body>
 </html>
