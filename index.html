@@ -113,7 +113,7 @@ unitTypes.forEach(([n,s])=>probe(imgKey(p,"t",s)));
 });
 }
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function sideName(p){return mode==="online"&&p===me?"Du (Spieler "+p+")":"Spieler "+p}
+function sideName(p){if(mode==="computer")return p===me?"Du (Spieler 1)":"Computer (Spieler 2)";return mode==="online"&&p===me?"Du (Spieler "+p+")":"Spieler "+p;}
 function log(s){logs.unshift(s);logs=logs.slice(0,12);logbox.innerHTML=logs.map(l=>"<div>"+l+"</div>").join("")}
 function dist(a,b){return Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))}
 function adj(a,b){return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)}
@@ -143,8 +143,9 @@ menu.style.display="block";
 menu.innerHTML=html;
 }
 function mainMenu(){
-showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bOn">Online spielen</button>');
+showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bCpu">Gegen Computer spielen</button><button id="bOn">Online spielen</button>');
 document.getElementById("bOff").onclick=()=>{mode="offline";me=0;startGame()};
+document.getElementById("bCpu").onclick=()=>{mode="computer";me=1;startGame()};
 document.getElementById("bOn").onclick=onlineMenu;
 }
 function onlineMenu(){
@@ -201,7 +202,7 @@ function startGame(){
 menu.style.display="none";
 gameEl.style.display="block";
 logs=[];
-log(mode==="online"?"Verbunden. Du bist Spieler "+me+(me===1?" (links).":" (rechts)."):"Offline-Spiel gestartet.");
+log(mode==="online"?"Verbunden. Du bist Spieler "+me+(me===1?" (links).":" (rechts)."):mode==="computer"?"Spiel gegen den Computer gestartet. Du bist Spieler 1 (links).":"Offline-Spiel gestartet.");
 render();
 }
 function render(){
@@ -272,6 +273,7 @@ board.appendChild(el);
 updateStatus();
 renderControls();
 renderDice();
+aiSchedule();
 }
 function updateStatus(){
 if(phase==="finished"){
@@ -280,7 +282,7 @@ statusEl.className="t"+winner;
 return;
 }
 const w=phase==="buildings"?" – Gebäude platzieren":phase==="units"?" – Einheiten platzieren":phase==="assign"?" – Armeen Offizieren zuweisen":" – Zug "+turn;
-statusEl.textContent=sideName(player)+w+(mode==="online"&&player!==me?" (warten)":"");
+statusEl.textContent=sideName(player)+w+(mode!=="offline"&&player!==me?(mode==="computer"?" (denkt nach …)":" (warten)"):"");
 statusEl.className="t"+player;
 }
 function reqMsg(){
@@ -353,8 +355,8 @@ box.appendChild(l);
 }
 const b=document.createElement("button");
 const r=pendingAttack.rolls[p];
-b.textContent=r===null?(mode==="online"&&p!==me?"Gegner würfelt …":"Würfeln"):"Ergebnis: "+r;
-b.disabled=r!==null||(mode==="online"&&p!==me);
+b.textContent=r===null?(mode!=="offline"&&p!==me?"Gegner würfelt …":"Würfeln"):"Ergebnis: "+r;
+b.disabled=r!==null||(mode!=="offline"&&p!==me);
 b.onclick=()=>act({t:"roll",p});
 box.appendChild(b);
 });
@@ -385,12 +387,12 @@ render();
 act({t:"move",fx:chosen.x,fy:chosen.y,tx:c.x,ty:c.y});
 }
 }
-function act(a){
+function act(a,ai){
 if(phase==="finished")return;
 if(a.t==="roll"){
-if(mode==="online"&&a.p!==me)return;
+if(mode!=="offline"&&a.p!==me&&!ai)return;
 a.seed=Math.floor(Math.random()*4294967296);
-}else if(!mayAct())return;
+}else if(!ai&&!mayAct())return;
 if(!apply(a))return;
 if(mode==="online"&&ws&&ws.readyState===1)ws.send(JSON.stringify({t:"act",a}));
 }
@@ -665,6 +667,117 @@ log(targetBuilding.name+" hält stand.");
 pendingAttack=null;
 chosen=null;
 endTurn(actor);
+}
+let aiTimer=null;
+const pick=a=>a.length?a[Math.floor(Math.random()*a.length)]:null;
+const wp=d=>Math.max(.05,Math.min(.95,.5+d/30));
+const unitValue=u=>({General:1000,Armee:25,Offizier:12,Artillerie:15,Magier:15}[u.name]||10);
+const buildingValue=b=>({Festung:40,Kantine:30,Kaserne:20,Trainingslager:20,Turm:10,Mauer:5}[b.name]||5);
+function freeOwn(test){return cells.filter(c=>isOwnHalf(c,2)&&!c.building&&!c.unit&&(!test||test(c)))}
+function aiNeeded(){
+if(mode!=="computer"||phase==="finished")return false;
+const pa=pendingAttack;
+if(pa)return pa.rolls[2]===null&&(pa.from.unit.owner===2||(!!pa.targetUnit&&pa.targetUnit.owner===2));
+return player===2;
+}
+function aiSchedule(){
+if(aiTimer||!aiNeeded())return;
+aiTimer=setTimeout(()=>{aiTimer=null;aiStep()},phase==="game"?800:400);
+}
+function aiStep(){
+if(!aiNeeded())return;
+if(pendingAttack){act({t:"roll",p:2},true);return}
+if(phase==="buildings")aiBuildings();
+else if(phase==="units")aiUnits();
+else if(phase==="assign")aiAssign();
+else aiMove();
+}
+function aiPlace(kind,n,s,list){
+const c=pick(list)||pick(freeOwn());
+if(!c)return null;
+act({t:"place",x:c.x,y:c.y,c:{type:kind,name:n,symbol:s}},true);
+return c;
+}
+function aiBuildings(){
+aiPlace("building","Festung","F",freeOwn(c=>c.x>=9&&c.y>=3&&c.y<=7));
+aiPlace("building","Kantine","K",freeOwn(c=>c.x>=8));
+aiPlace("building","Trainingslager","L",freeOwn(c=>c.x>=8));
+for(let i=0;i<2;i++)aiPlace("building","Kaserne","B",freeOwn(c=>c.x>=8));
+for(let i=0;i<2;i++)aiPlace("building","Turm","T",freeOwn(c=>c.x>=7&&c.x<=8));
+for(let i=0;i<6;i++)aiPlace("building","Mauer","M",freeOwn(c=>c.x===6));
+act({t:"next"},true);
+}
+function aiUnits(){
+const f=cells.find(q=>q.building&&q.building.name==="Festung"&&q.building.owner===2);
+act({t:"place",x:f.x,y:f.y,c:{type:"unit",name:"General",symbol:"G"}},true);
+for(let i=0;i<3;i++){
+const a=aiPlace("unit","Armee","A",freeOwn(c=>c.x<=8));
+if(a)aiPlace("unit","Offizier","O",cells.filter(q=>isOwnHalf(q,2)&&!q.unit&&q!==a&&dist(q,a)<=2&&(!q.building||q.building.name==="Turm"||q.building.name==="Trainingslager")));
+}
+for(let i=0;i<2;i++)aiPlace("unit","Offizier","O",cells.filter(q=>isOwnHalf(q,2)&&!q.unit&&q.building&&(q.building.name==="Turm"||q.building.name==="Trainingslager")));
+for(let i=0;i<2;i++)aiPlace("unit","Artillerie","X",freeOwn(c=>c.x>=7&&c.x<=9));
+aiPlace("unit","Magier","Z",freeOwn(c=>c.x>=7&&c.x<=9));
+act({t:"next"},true);
+}
+function aiAssign(){
+const offs=cells.filter(q=>q.unit&&q.unit.owner===2&&q.unit.name==="Offizier"&&!armyAlive(q.unit));
+cells.filter(q=>q.unit&&q.unit.owner===2&&q.unit.name==="Armee"&&!armyLinked(q.unit)).forEach(a=>{
+offs.sort((x,y)=>dist(x,a)-dist(y,a));
+const o=offs.shift();
+if(o)act({t:"assign",ax:a.x,ay:a.y,ox:o.x,oy:o.y},true);
+});
+act({t:"next"},true);
+}
+function estRoll(c,p){
+const u=c.unit;
+let t=(diceFor(u)+1)/2;
+if(!hasBuilding(p,"Kantine"))t/=2;
+if(u.name==="Armee"){
+if(!hasBuilding(p,"Kaserne"))t/=2;
+if(officerPenalty(c))t/=2;
+supportArmies(c,p).forEach(()=>t+=10.5);
+}
+supportUnits(c,p).forEach(q=>t+=(supportDice(q.unit)+1)/2);
+towerSupport(c,p).forEach(()=>t+=3.5);
+return t;
+}
+function aiMove(){
+const gen=cells.find(q=>q.unit&&q.unit.owner===1&&q.unit.name==="General");
+const arms=cells.filter(q=>q.unit&&q.unit.owner===2&&q.unit.name==="Armee");
+const dn=x=>arms.length?Math.min(...arms.map(a=>dist(a,x))):0;
+let best=null;
+let bs=-1e9;
+cells.forEach(c=>{
+const u=c.unit;
+if(!u||u.owner!==2)return;
+nearbyCells(c).forEach(q=>{
+const t=actionType(c,q);
+if(!t)return;
+let s;
+if(t==="attack"){
+const p=wp(estRoll(c,2)-estRoll(q,1));
+s=p*unitValue(q.unit)*1.5-(1-p)*(u.name==="General"?1000:unitValue(u)*.7);
+}else if(t==="attackB"){
+let d=0;
+supportUnits(q,1).forEach(r=>d+=(supportDice(r.unit)+1)/2);
+s=wp(estRoll(c,2)-q.building.hp-d)*buildingValue(q.building)*.6;
+}else{
+const gd=gen?dist(c,gen)-dist(q,gen):0;
+if(u.name==="General")s=-3;
+else if(u.name==="Offizier"){
+const ac=u.arm!=null?unitCell(u.arm):null;
+if(ac&&ac.unit.off===u.id)s=(dist(ac,c)-dist(ac,q))*1.2-(dist(ac,q)>2?2:0);
+else s=q.building&&q.building.name==="Trainingslager"?3:-1;
+}else if(u.name==="Armee"){
+const oc=u.off!=null?unitCell(u.off):null;
+s=gd*.8-(oc&&oc.unit.arm===u.id&&dist(oc,q)>2?3:0);
+}else s=(dn(c)-dn(q))+gd*.2;
+}
+s+=Math.random()*.5;
+if(s>bs){bs=s;best={c,q}}
+});
+});
+if(best)act({t:"move",fx:best.c.x,fy:best.c.y,tx:best.q.x,ty:best.q.y},true);
 }
 preload();
 mainMenu();
