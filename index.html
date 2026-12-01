@@ -1270,6 +1270,15 @@
       return order < 0;
     }
     function aiMove2() {
+      const aiStartedAt = performance.now();
+      const aiBudgetMs = 220;
+      const aiOverBudget = () => performance.now() - aiStartedAt > aiBudgetMs;
+      const rollCache = new Map();
+      const cachedRoll = (c, p) => {
+        const key = c.y * W + c.x + ":" + p;
+        if (!rollCache.has(key)) rollCache.set(key, aiRollDistribution(c, p));
+        return rollCache.get(key);
+      };
       const own = cells.filter(c => c.unit && c.unit.owner === 2);
       const enemies = cells.filter(c => c.unit && c.unit.owner === 1);
       if (!own.length) return;
@@ -1281,12 +1290,14 @@
       let best = null;
       const consider = candidate => { if (candidate && Number.isFinite(candidate.score) && aiCandidateBetter(candidate, best)) best = candidate };
       for (const c of own) {
+        if (aiOverBudget()) break;
         const u = c.unit;
         for (const q of nearbyCells(c)) {
+          if (aiOverBudget()) break;
           const type = actionType(c, q);
           if (!type) continue;
           if (type === "attack") {
-            const probabilities = aiCompareRolls(aiRollDistribution(c, 2), aiRollDistribution(q, 1));
+            const probabilities = aiCompareRolls(cachedRoll(c, 2), aiRollDistribution(q, 1));
             const victim = q.unit;
             const attackerValue = unitValue(u);
             let score;
@@ -1306,7 +1317,7 @@
             }
             consider({ c, q, type, score });
           } else if (type === "attackB") {
-            const attack = aiRollDistribution(c, 2);
+            const attack = cachedRoll(c, 2);
             const defense = aiBuildingDefenseDistribution(q, 1);
             const hp = q.building.hp;
             const pDestroy = [...attack].reduce((sum, [a, pa]) => sum + [...defense].reduce((inner, [d, pd]) => inner + (a > hp + d ? pa * pd : 0), 0), 0);
@@ -1332,6 +1343,7 @@
         }
       }
       for (const c of own) {
+        if (aiOverBudget()) break;
         const u = c.unit;
         if (u.name === "General") continue;
         if (u.name === "Offizier") {
@@ -1368,6 +1380,7 @@
         if (u.name !== "Armee") continue;
         const targetOptions = [];
         for (const target of targets) {
+          if (aiOverBudget()) break;
           const route = aiFindPath(c, u, aiApproachTest(target.cell, u));
           if (!route || !route.first || route.distance < 1) continue;
           const roleFactor = target.kind === "general" ? (enemyStrong ? 0.8 : 1.2) : (enemyStrong ? 1.2 : 0.82);
@@ -1409,7 +1422,7 @@
           }
         }
       }
-      if (!best) {
+      if (!best || aiOverBudget() && best.score < 8) {
         aiEmergencyMove();
         return;
       }
