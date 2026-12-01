@@ -1132,8 +1132,9 @@
       const moveHistoryPenalty = (u, q, c) => {
         const h = aiMoveHistory.get(u.id) || [];
         const pos = q.x + "," + q.y;
-        let p = h.includes(pos) ? 45 + h.filter(v => v === pos).length * 35 : 0;
-        if (h.length >= 2 && h[h.length - 1] === c.x + "," + c.y && h[h.length - 2] === pos) p += 220;
+        let p = h.includes(pos) ? 110 + h.filter(v => v === pos).length * 90 : 0;
+        if (h.length >= 2 && h[h.length - 1] === c.x + "," + c.y && h[h.length - 2] === pos) p += 420;
+        if (h.length >= 4 && h[h.length - 2] === pos && h[h.length - 4] === pos) p += 650;
         return p;
       };
       const attackScore = (c, q) => {
@@ -1198,8 +1199,9 @@
         if (goal) {
           const d0 = dist(c, goal), d1 = dist(q, goal);
           s += (d0 - d1) * (u.name === "Armee" ? 45 : u.name === "Offizier" ? 35 : u.name === "General" ? 65 : 20);
-          if (d1 === 1) s += u.name === "Armee" ? 50 : u.name === "General" ? 100 : 25;
-          if (d1 === 0) s -= 45;
+          if (d1 === 1) s += u.name === "Armee" ? 100 : u.name === "General" ? 130 : 45;
+          if (d1 === 0) s -= 80;
+          if (d1 < d0) s += 25;
         }
         if (u.name === "Armee") {
           const o = validLinkedOfficer(u);
@@ -1208,7 +1210,8 @@
             s += nd <= 2 ? 110 : -90 - (nd - 2) * 25;
           }
           const nearbyFriendlyArmies = ownArmies.filter(a => a !== c && dist(a, q) <= 1).length;
-          s += nearbyFriendlyArmies * 90;
+          s += nearbyFriendlyArmies * 150;
+          if (nearbyFriendlyArmies >= 1) s += 35;
           const nearbySupport = own.filter(a => a !== c && ["Artillerie", "Magier"].includes(a.unit.name) && dist(a, q) <= 2).length;
           s += nearbySupport * 100;
           const nearbySupportPieces = own.filter(a => a !== c && ["Artillerie", "Magier"].includes(a.unit.name));
@@ -1217,9 +1220,14 @@
             if (d0 <= 3 && d1 <= 3) s += 35;
             if (d0 > 3 && d1 <= 2) s += 55;
           }
-          if (targetBuildings.some(b => dist(q, b) <= 2)) s += 65;
+          if (targetBuildings.some(b => dist(q, b) <= 2)) s += 120;
+          if (targetBuildings.length) {
+            const nearestTarget = closest(q, targetBuildings);
+            if (nearestTarget && dist(q, nearestTarget) <= 3) s += (4 - dist(q, nearestTarget)) * 55;
+          }
           if (enemyGeneral && dist(q, enemyGeneral) <= 2) s += 30;
-          if (o && dist(o, q) > 2) s -= 30;
+          if (o && dist(o, q) > 3) s -= 20;
+          if (o && dist(o, q) <= 2) s += 45;
         } else if (u.name === "Offizier") {
           const a = validLinkedArmy(u);
           if (a) {
@@ -1230,7 +1238,8 @@
             s += (d0 - d1) * 45 + (d1 === 0 ? 100 : 0);
           }
         } else if (u.name === "General") {
-          s -= enemies.filter(e => dist(e, q) <= 1).length * 280;
+          s -= enemies.filter(e => dist(e, q) <= 1).length * 520;
+          s -= enemies.filter(e => dist(e, q) <= 2).length * 160;
           if (ownArmies.some(a => dist(a, q) <= 2)) s += 25;
           if (enemyGeneral && dist(q, enemyGeneral) <= 3) s += 180;
           if (enemies.some(e => e.unit.name !== "General" && dist(q, e) <= 2)) s += 80;
@@ -1240,6 +1249,7 @@
             s += (d0 - d1) * 18;
             if (d1 <= 2) s += 85;
             if (d1 === 1) s -= 35;
+            if (d1 <= 2 && ownArmies.some(a => dist(a, q) <= 2)) s += 40;
           }
           s -= enemies.filter(e => dist(e, q) <= 1).length * 160;
           if (targetBuildings.some(b => dist(q, b) <= 2)) s += 45;
@@ -1270,7 +1280,7 @@
       const h = aiMoveHistory.get(u.id) || [];
       h.push(best.c.x + "," + best.c.y);
       h.push(best.q.x + "," + best.q.y);
-      aiMoveHistory.set(u.id, h.slice(-14));
+      aiMoveHistory.set(u.id, h.slice(-24));
       act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
     }
     function aiMove() {
