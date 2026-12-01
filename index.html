@@ -335,9 +335,21 @@
     let me = 0;
     let ws = null;
     let onlineDebugLog = [];
+    function gameCoord(x, y) { return String.fromCharCode(65 + x) + (y + 1); }
+    function annotatedAction(a) {
+      if (!a || typeof a !== "object") return a;
+      const out = { ...a };
+      if (a.t === "move") out.notation = gameCoord(a.fx, a.fy) + "-" + gameCoord(a.tx, a.ty);
+      else if (a.t === "place") out.notation = "place " + (a.c && a.c.name || "?") + " @ " + gameCoord(a.x, a.y);
+      else if (a.t === "assign") out.notation = "assign " + gameCoord(a.ax, a.ay) + " -> " + gameCoord(a.ox, a.oy);
+      else if (a.t === "roll") out.notation = "roll P" + a.p + (a.seed !== undefined ? " seed=" + a.seed : "");
+      else if (a.t === "next") out.notation = "next phase";
+      else if (a.t === "undo") out.notation = "undo";
+      return out;
+    }
     function recordOnlineDebug(type, data) {
       if (mode !== "online") return;
-      const entry = { time: new Date().toISOString(), turn, phase, player, me, type, data, board: cells.map(c => ({ x: c.x, y: c.y, building: c.building, unit: c.unit })), remaining: JSON.parse(JSON.stringify(remaining)), pendingAttack };
+      const entry = { time: new Date().toISOString(), turn, phase, player, me, type, data: annotatedAction(data), coordinates: "A1-K11; x=A-K, y=1-11", board: cells.map(c => ({ coord: gameCoord(c.x, c.y), x: c.x, y: c.y, building: c.building, unit: c.unit })), remaining: JSON.parse(JSON.stringify(remaining)), pendingAttack: pendingAttack ? { from: gameCoord(pendingAttack.from.x, pendingAttack.from.y), target: gameCoord(pendingAttack.targetCell.x, pendingAttack.targetCell.y), rolls: pendingAttack.rolls, targetUnit: pendingAttack.targetUnit && pendingAttack.targetUnit.name, targetBuilding: pendingAttack.targetBuilding && pendingAttack.targetBuilding.name } : null };
       onlineDebugLog.push(entry);
       console.log("[Herr des Krieges Online]", entry);
     }
@@ -439,6 +451,7 @@
       sock.onmessage = ev => {
         let m; try { m = JSON.parse(ev.data) } catch (e) { setErr("Ungültige Servernachricht."); return }
         if (!m || typeof m !== "object") return;
+        if (mode === "online") recordOnlineDebug("server-message", m);
         if (m.t === "created") {
           showMenu('<h2>Spiel erstellt</h2><p>Gib diesen Code deinem Mitspieler:</p><div id="code">' + m.code + '</div><p>Warte auf den zweiten Spieler …</p><button id="bBack">Abbrechen</button>');
           document.getElementById("bBack").onclick = () => { if (ws) ws.close(); ws = null; onlineMenu() };
@@ -566,6 +579,12 @@
     }
     function renderControls() {
       controls.innerHTML = "";
+      if (mode === "online") {
+        const exportBtn = document.createElement("button");
+        exportBtn.textContent = "Spielprotokoll herunterladen";
+        exportBtn.onclick = () => { const replay = onlineDebugLog.map((e, i) => ({ index: i + 1, time: e.time, turn: e.turn, player: e.player, phase: e.phase, type: e.type, action: e.data, board: e.board, remaining: e.remaining, pendingAttack: e.pendingAttack })); const blob = new Blob([JSON.stringify({ coordinateSystem: "A1-K11; x=A-K, y=1-11", entries: replay }, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "herr-des-krieges-replay.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        controls.appendChild(exportBtn);
+      }
       if (phase === "game" || phase === "finished") return;
       if (!mayAct()) {
         controls.textContent = "Der Gegner bereitet sich vor …";
