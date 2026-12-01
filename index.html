@@ -1125,8 +1125,19 @@
       return out;
     }
     function aiConvolve(a, b) {
+      const raw = new Map();
+      for (const [x, px] of a) for (const [y, py] of b) {
+        const value = x + y;
+        raw.set(value, (raw.get(value) || 0) + px * py);
+      }
+      if (raw.size <= 36) return raw;
+      const min = Math.min(...raw.keys()), max = Math.max(...raw.keys());
+      const step = Math.max(2, Math.ceil((max - min) / 35));
       const out = new Map();
-      for (const [x, px] of a) for (const [y, py] of b) out.set(x + y, (out.get(x + y) || 0) + px * py);
+      for (const [value, chance] of raw) {
+        const bucket = Math.round(value / step) * step;
+        out.set(bucket, (out.get(bucket) || 0) + chance);
+      }
       return out;
     }
     function aiTransformDistribution(distribution, transform) {
@@ -1158,7 +1169,8 @@
     }
     function aiCompareRolls(attack, defense) {
       let win = 0, lose = 0, tie = 0;
-      for (const [a, pa] of attack) for (const [d, pd] of defense) {
+      const aValues = [...attack], dValues = [...defense];
+      for (const [a, pa] of aValues) for (const [d, pd] of dValues) {
         const chance = pa * pd;
         if (a > d) win += chance;
         else if (a < d) lose += chance;
