@@ -1076,8 +1076,10 @@
         if (u.name === "Armee") {
           const threats = enemyOfficers.concat(enemies.filter(e => e.unit.name === "Artillerie" || e.unit.name === "Magier"));
           if (threats.length) return threats.sort((a, b) => dist(c, a) - dist(c, b))[0];
-          if (enemyGeneral) return enemyGeneral;
-          return enemies.filter(e => e.unit.name !== "General").sort((a, b) => dist(c, a) - dist(c, b))[0] || null;
+          const nonGeneral = enemies.filter(e => e.unit.name !== "General");
+          if (nonGeneral.length) return nonGeneral.sort((a, b) => dist(c, a) - dist(c, b))[0];
+          if (enemyKeyBuildings.length) return enemyKeyBuildings.sort((a, b) => dist(c, a) - dist(c, b))[0];
+          return enemyGeneral;
         }
         if (enemyKeyBuildings.length) return enemyKeyBuildings.sort((a, b) => dist(c, a) - dist(c, b))[0];
         return enemies.filter(e => e.unit.name !== "General").sort((a, b) => dist(c, a) - dist(c, b))[0] || enemyGeneral;
@@ -1184,6 +1186,36 @@
             if (enemyCanAttackGeneral(q) && u.name !== "General") score -= 20;
             if (q.building && q.building.owner === 2) score += 4;
             if (q.building && q.building.owner === 1) score += 12;
+          }
+          if (t !== "attack" && t !== "attackB") {
+            if (u.name === "Armee") {
+              const goal = goalFor(u, c);
+              if (goal) {
+                const d0 = dist(c, goal), d1 = dist(q, goal);
+                score += (d0 - d1) * 28;
+                if (d1 === 1) score += 18;
+                if (d1 === 0) score -= 35;
+              }
+              const nearbyThreats = enemies.filter(e => dist(e, q) <= 2);
+              score -= nearbyThreats.reduce((sum, e) => sum + (e.unit.name === "General" ? 8 : 18), 0);
+              if (enemyKeyBuildings.some(b => dist(q, b) <= 1)) score += 22;
+            }
+            if (u.name === "Offizier" && !armyAlive(u) && camp) {
+              const d0 = dist(c, camp), d1 = dist(q, camp);
+              score += (d0 - d1) * 32;
+              if (d1 === 0) score += 45;
+            }
+            if (u.name === "General") {
+              const immediate = enemies.filter(e => dist(e, q) <= 1).length;
+              score -= immediate * 150;
+              if (ownArmies.some(a => dist(a, q) <= 2)) score += 18;
+            }
+            for (const b of ownKeyBuildings) {
+              if (enemyNearOwnBuildings(b) > 0) {
+                const d0 = dist(c, b), d1 = dist(q, b);
+                if (d1 <= 2) score += (d0 - d1) * 12 + 8;
+              }
+            }
           }
           const history = aiMoveHistory.get(u.id) || [];
           const pos = q.x + "," + q.y;
