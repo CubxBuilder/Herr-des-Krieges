@@ -449,7 +449,7 @@
       };
     }
     function resetGameState() {
-      phase = "buildings"; player = 1; chosen = null; dragged = null; pendingAttack = null; turn = 1; logs = []; winner = 0; uid = 0; undoStack = []; rng = Math.random;
+      phase = "buildings"; player = 1; chosen = null; dragged = null; pendingAttack = null; turn = 1; logs = []; winner = 0; uid = 0; undoStack = []; rng = Math.random; if (typeof aiMoveHistory !== "undefined") aiMoveHistory.clear(); if (typeof aiGoals !== "undefined") aiGoals.clear();
       for (let i = 0; i < cells.length; i++) { cells[i].building = null; cells[i].unit = null }
       for (let p = 1; p <= 2; p++)buildingTypes.concat(unitTypes).forEach(([n, s, c]) => remaining[p][n] = c);
     }
@@ -1039,85 +1039,73 @@
       const enemies = cells.filter(q => q.unit && q.unit.owner === 1);
       const own = cells.filter(q => q.unit && q.unit.owner === 2);
       if (!own.length) return;
-      const enemyGeneral = enemies.find(q => q.unit.name === "General");
-      const ownGeneral = own.find(q => q.unit.name === "General");
+      const enemyGeneral = enemies.find(q => q.unit.name === "General") || null;
+      const ownGeneral = own.find(q => q.unit.name === "General") || null;
       const ownArmies = own.filter(q => q.unit.name === "Armee");
+      const ownOfficers = own.filter(q => q.unit.name === "Offizier");
       const enemyArmies = enemies.filter(q => q.unit.name === "Armee");
       const enemyOfficers = enemies.filter(q => q.unit.name === "Offizier");
+      const enemyKeyBuildings = cells.filter(q => q.building && q.building.owner === 1 && ["Festung", "Trainingslager", "Kaserne", "Kantine"].includes(q.building.name));
+      const ownKeyBuildings = cells.filter(q => q.building && q.building.owner === 2 && ["Festung", "Trainingslager", "Kaserne", "Kantine"].includes(q.building.name));
       const P = aiParams();
       const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
       const distTo = (list, c) => list.length ? Math.min(...list.map(x => dist(x, c))) : 12;
-      const threatenedBy = (c, list) => list.filter(e => actionType(e, c) === "attack");
-      const value = u => ({ General: 2000, Armee: 70, Offizier: 65, Artillerie: 45, Magier: 50 }[u.name] || 30);
-      const expectedWin = (a, b) => wp((estRoll(a, 2) - estRoll(b, 1)) * 1.15);
-      const enemyCanAttack = (c) => enemies.some(e => dist(e, c) <= 1 && (e.unit.name !== "Armee" || adj(e, c) === 1));
-      const enemyCanAttackGeneral = (c) => enemies.some(e => e.unit.name !== "General" && dist(e, c) <= 1 && (e.unit.name !== "Armee" || adj(e, c) === 1));
-      const ownArmyFor = (u) => u.off != null ? unitCell(u.off) : null;
-      const ownOfficerFor = (u) => u.arm != null ? unitCell(u.arm) : null;
+      const value = u => ({ General: 5000, Armee: 110, Offizier: 130, Artillerie: 75, Magier: 80 }[u.name] || 40);
+      const expectedWin = (a, b) => wp((estRoll(a, 2) - estRoll(b, 1)) * 1.35);
+      const enemyThreatsAt = (c) => enemies.filter(e => dist(e, c) === 1 && (e.unit.name !== "Armee" || adj(e, c) === 1));
+      const enemyAttackable = (c) => enemies.filter(e => actionType(c, e) === "attack");
+      const enemyCanAttack = (c) => enemyThreatsAt(c).length > 0;
+      const enemyCanAttackGeneral = (c) => enemyThreatsAt(c).some(e => e.unit.name !== "General");
+      const linkedArmyForOfficer = (u) => u.arm != null ? unitCell(u.arm) : null;
+      const linkedOfficerForArmy = (u) => u.off != null ? unitCell(u.off) : null;
+      const camp = cells.find(q => q.building && q.building.name === "Trainingslager" && q.building.owner === 2) || null;
+      const enemyNearOwnBuildings = (b) => enemies.filter(e => dist(e, b) <= 2).length;
+      const enemyNearOwnGeneral = ownGeneral ? enemies.filter(e => dist(e, ownGeneral) <= 3) : [];
       const goalFor = (u, c) => {
-        if (u.name === "General") return ownArmies.length ? ownArmies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : null;
-        if (u.name === "Offizier") {
-          if (u.arm != null) { const a = unitCell(u.arm); if (a && a.unit && a.unit.off === u.id) return a; }
-          const camp = cells.find(q => q.building && q.building.name === "Trainingslager" && q.building.owner === 2);
-          if (camp && !armyAlive(u)) return camp;
-          return ownArmies.find(a => !armyLinked(a.unit)) || camp || ownGeneral;
-        }
-        if (u.name === "Armee") return enemyOfficers.length ? enemyOfficers.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : enemies.filter(e => e.unit.name !== "General").reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null) || enemyGeneral;
-        return enemies.filter(e => e.unit.name !== "General").reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null) || enemyGeneral;
-      };
-      const positionScore = (u, c, q) => {
-        const goal = goalFor(u, c);
-        const oldGoal = goal ? dist(c, goal) : 10, newGoal = goal ? dist(q, goal) : oldGoal;
-        const progress = oldGoal - newGoal;
-        const oldEnemy = distTo(enemies, c), newEnemy = distTo(enemies, q);
-        const nearestArmy = distTo(ownArmies.filter(a => a !== c), q);
-        let score = progress * 15;
         if (u.name === "General") {
-          score += progress * 5;
-          score += distTo(ownArmies, c) - distTo(ownArmies, q);
-          if (enemyCanAttackGeneral(q)) score -= 260;
-          if (enemies.some(e => e.unit.name === "General" && dist(e, q) <= 2)) score -= 100;
-          score -= Math.max(0, 4 - distTo(ownArmies, q)) * 8;
-          return score;
+          if (enemyNearOwnGeneral.length) return ownArmies.filter(a => dist(a, ownGeneral) <= 3).sort((a, b) => dist(c, a) - dist(c, b))[0] || ownArmies.sort((a, b) => dist(c, a) - dist(c, b))[0] || null;
+          return ownArmies.sort((a, b) => dist(c, a) - dist(c, b))[0] || null;
+        }
+        if (u.name === "Offizier") {
+          if (u.arm != null) { const a = linkedArmyForOfficer(u); if (a && a.unit && a.unit.off === u.id) return a; }
+          const unlinked = ownArmies.filter(a => !armyLinked(a.unit));
+          if (unlinked.length) return unlinked.sort((a, b) => dist(c, a) - dist(c, b))[0];
+          if (!armyAlive(u) && camp) return camp;
+          return ownGeneral || camp || null;
         }
         if (u.name === "Armee") {
-          const officer = u.off != null ? unitCell(u.off) : null;
-          if (officer && officer.unit && officer.unit.arm === u.id) {
-            const oldD = dist(officer, c), newD = dist(officer, q);
-            score += (oldD - newD) * 5;
-            if (newD > 2) score -= 12 + (newD - 2) * 8;
-            else score += 8;
-          }
-          score += (oldEnemy - newEnemy) * 4;
-          score += Math.max(0, 4 - nearestArmy) * 2;
-          if (enemyCanAttack(q)) score -= 20;
-          if (enemyCanAttackGeneral(q)) score -= 12;
-          if (q.building && q.building.owner === 1) score += 5;
-          return score;
+          const threats = enemyOfficers.concat(enemies.filter(e => e.unit.name === "Artillerie" || e.unit.name === "Magier"));
+          if (threats.length) return threats.sort((a, b) => dist(c, a) - dist(c, b))[0];
+          if (enemyGeneral) return enemyGeneral;
+          return enemies.filter(e => e.unit.name !== "General").sort((a, b) => dist(c, a) - dist(c, b))[0] || null;
         }
-        if (u.name === "Offizier") {
-          const army = u.arm != null ? unitCell(u.arm) : null;
-          if (army && army.unit && army.unit.off === u.id) {
-            const d = dist(army, c), nd = dist(army, q);
-            score += (d - nd) * 8;
-            if (nd > 2) score -= 15 + (nd - 2) * 10;
-            else score += 10;
-          } else {
-            const unlinked = ownArmies.filter(a => !armyLinked(a.unit));
-            const camp = cells.find(a => a.building && a.building.name === "Trainingslager" && a.building.owner === 2);
-            if (unlinked.length) score += Math.max(0, 6 - distTo(unlinked, q)) * 3;
-            if (camp && !armyAlive(u)) score += (dist(c, camp) - dist(q, camp)) * 18;
-          }
-          if (q.building && q.building.owner === 2 && (q.building.name === "Trainingslager" || q.building.name === "Turm")) score += 8;
-          if (enemyCanAttack(q)) score -= 20;
-          return score;
+        if (enemyKeyBuildings.length) return enemyKeyBuildings.sort((a, b) => dist(c, a) - dist(c, b))[0];
+        return enemies.filter(e => e.unit.name !== "General").sort((a, b) => dist(c, a) - dist(c, b))[0] || enemyGeneral;
+      };
+      const progressScore = (u, c, q) => {
+        const goal = goalFor(u, c);
+        if (!goal) return 0;
+        const before = dist(c, goal), after = dist(q, goal);
+        return (before - after) * 20;
+      };
+      const defenseScore = (u, q) => {
+        let s = 0;
+        const threatened = enemyThreatsAt(q);
+        for (const e of threatened) {
+          const chance = wp((estRoll(e, 1) - estRoll({ x: q.x, y: q.y, unit: u }, 2)) * 1.15);
+          s -= chance * value(u) * 1.25;
+          if (u.name === "General") s -= chance * 3000;
         }
-        score += (oldEnemy - newEnemy) * 4;
-        score += progress * 4;
-        score += Math.max(0, 5 - nearestArmy) * 3;
-        if (u.name === "Artillerie") score += Math.max(0, 4 - newEnemy) * 3;
-        if (enemyCanAttack(q)) score -= 35;
-        return score;
+        if (u.name !== "General") {
+          if (ownGeneral) { const d = dist(q, ownGeneral); if (d <= 2) s += d === 1 ? 20 : 8; if (enemyNearOwnGeneral.length && d <= 2) s += 45; }
+          for (const b of ownKeyBuildings) { const d = dist(q, b); if (d <= 2 && enemyNearOwnBuildings(b)) s += Math.max(0, 3 - d) * 20; }
+        }
+        if (u.name === "General") {
+          if (enemyThreatsAt(q).length) s -= 3000;
+          if (enemyGeneral && dist(q, enemyGeneral) <= 2) s -= 100;
+          s -= Math.max(0, 3 - distTo(ownArmies, q)) * 12;
+        }
+        return s;
       };
       let best = null, bs = -Infinity;
       for (const c of own) {
@@ -1126,48 +1114,82 @@
           const t = actionType(c, q); if (!t) continue;
           let score = -Infinity;
           if (t === "attack") {
-            const victim = q.unit, chance = expectedWin(c, q);
-            const lossRisk = 1 - chance;
-            score = chance * value(victim) * 2.8 - lossRisk * value(u) * 1.65;
-            score += chance * 35;
-            if (victim.name === "General") score += chance * 6000;
-            if (victim.name === "Offizier") score += chance * (victim.arm != null ? 450 : 220);
-            if (victim.name === "Armee" && victim.off != null) score += chance * 150;
-            if (u.name === "General") score -= lossRisk * 5000;
-            if (u.name === "Armee" && officerPenalty(c)) score -= 80;
-            if (ownGeneral && dist(q, ownGeneral) <= 2) score += chance * 45;
-            if (chance < .30) score -= 80;
-            if (chance > .72) score += 90;
+            const victim = q.unit, chance = expectedWin(c, q), lossRisk = 1 - chance;
+            score = chance * value(victim) * 2.5 - lossRisk * value(u) * 1.8;
+            score += chance * 60;
+            if (victim.name === "General") score += chance * 12000;
+            if (victim.name === "Offizier") score += chance * (victim.arm != null ? 700 : 350);
+            if (victim.name === "Armee" && victim.off != null) score += chance * 300;
+            if (victim.name === "Artillerie" || victim.name === "Magier") score += chance * 180;
+            if (u.name === "General") score -= lossRisk * 10000;
+            if (u.name === "Armee" && officerPenalty(c)) score -= 150;
+            if (ownGeneral && dist(q, ownGeneral) <= 2) score += chance * 90;
+            if (chance < .25) score -= 150;
+            if (chance > .68) score += 160;
+            if (enemyGeneral && victim.name !== "General" && dist(q, enemyGeneral) <= 2) score += chance * 100;
           } else if (t === "attackB") {
             let defense = 0;
             supportUnits(q, 1).forEach(r => defense += (supportDice(r.unit) + 1) / 2);
             towerSupport(q, 1).forEach(() => defense += 3.5);
-            const chance = wp((estRoll(c, 2) - q.building.hp - defense) * 1.1);
-            score = chance * buildingValue(q.building) * 2.2 - 15;
-            if (q.building.name === "Festung") score += chance * 120;
-            if (q.building.name === "Trainingslager") score += chance * 70;
-            if (q.building.name === "Kaserne" || q.building.name === "Kantine") score += chance * 60;
+            const chance = wp((estRoll(c, 2) - q.building.hp - defense) * 1.25);
+            score = chance * buildingValue(q.building) * 3.2 - 20;
+            if (q.building.name === "Festung") score += chance * 500;
+            if (q.building.name === "Trainingslager") score += chance * 250;
+            if (q.building.name === "Kaserne" || q.building.name === "Kantine") score += chance * 220;
+            if (q.building.name === "Turm") score += chance * 80;
+            score -= (1 - chance) * value(u) * .7;
           } else {
-            score = positionScore(u, c, q);
-            const threats = threatenedBy(q, enemies);
-            for (const e of threats) {
-              const hypothetical = { x: q.x, y: q.y, unit: u };
-              const chance = wp((estRoll(e, 1) - estRoll(hypothetical, 2)) * 1.1);
-              score -= chance * value(u) * 1.25;
-              if (u.name === "General") score -= chance * 2200;
+            score = progressScore(u, c, q);
+            score += defenseScore(u, q);
+            const oldEnemy = distTo(enemies, c), newEnemy = distTo(enemies, q);
+            if (u.name === "General") {
+              score += (distTo(ownArmies, c) - distTo(ownArmies, q)) * 16;
+              if (enemyThreatsAt(q).length) score -= 5000;
+              if (enemyGeneral && dist(q, enemyGeneral) <= 2) score -= 220;
+              score -= Math.max(0, 3 - distTo(ownArmies, q)) * 25;
+            } else if (u.name === "Armee") {
+              const officer = linkedOfficerForArmy(u);
+              if (officer && officer.unit && officer.unit.arm === u.id) {
+                const d = dist(officer, c), nd = dist(officer, q);
+                score += (d - nd) * 10;
+                if (nd > 2) score -= 25 + (nd - 2) * 14;
+                else score += 12;
+              }
+              score += (oldEnemy - newEnemy) * 4;
+              if (enemyOfficers.length) score += (distTo(enemyOfficers, c) - distTo(enemyOfficers, q)) * 12;
+              if (enemyGeneral) score += (dist(c, enemyGeneral) - dist(q, enemyGeneral)) * 5;
+              if (enemyCanAttack(q)) score -= 35;
+              if (q.building && q.building.owner === 1) score += 8;
+            } else if (u.name === "Offizier") {
+              const army = linkedArmyForOfficer(u);
+              if (army && army.unit && army.unit.off === u.id) {
+                const d = dist(army, c), nd = dist(army, q);
+                score += (d - nd) * 12;
+                if (nd > 2) score -= 30 + (nd - 2) * 15;
+                else score += 15;
+              } else {
+                const unlinked = ownArmies.filter(a => !armyLinked(a.unit));
+                if (unlinked.length) score += (distTo(unlinked, c) - distTo(unlinked, q)) * 15;
+                if (!armyAlive(u) && camp) score += (dist(c, camp) - dist(q, camp)) * 25;
+              }
+              if (q.building && q.building.owner === 2 && (q.building.name === "Trainingslager" || q.building.name === "Turm")) score += 15;
+              if (enemyCanAttack(q)) score -= 35;
+            } else {
+              score += (oldEnemy - newEnemy) * 5;
+              if (u.name === "Artillerie") score += Math.max(0, 4 - newEnemy) * 5;
+              if (u.name === "Magier") score += Math.max(0, 3 - newEnemy) * 5;
+              score += Math.max(0, 4 - distTo(ownArmies, q)) * 4;
+              if (enemyCanAttack(q)) score -= 50;
             }
-            if (ownGeneral && u.name !== "General" && dist(q, ownGeneral) <= 2) score += 3;
-            if (q.building && q.building.owner === 2) score += 3;
-            if (q.building && q.building.owner === 1) score += 8;
-            if (enemyGeneral && dist(q, enemyGeneral) <= 2) score += 10;
-            if (enemyCanAttackGeneral(q) && u.name !== "General") score -= 15;
+            if (enemyCanAttackGeneral(q) && u.name !== "General") score -= 20;
+            if (q.building && q.building.owner === 2) score += 4;
+            if (q.building && q.building.owner === 1) score += 12;
           }
-          if (u.name === "General" && t !== "attack") score -= enemyCanAttack(q) ? 250 : 0;
           const history = aiMoveHistory.get(u.id) || [];
           const pos = q.x + "," + q.y;
-          if (history.includes(pos)) score -= 35 + history.filter(v => v === pos).length * 20;
-          if (history.length && history[history.length - 1] === c.x + "," + c.y) score -= 25;
-          score += Math.random() * P.n;
+          if (history.includes(pos)) score -= 80 + history.filter(v => v === pos).length * 35;
+          if (history.length >= 2 && history[history.length - 1] === c.x + "," + c.y && history[history.length - 2] === pos) score -= 160;
+          score += Math.random() * Math.max(.05, P.n);
           if (score > bs) { bs = score; best = { c, q, t, score }; }
         }
       }
@@ -1176,7 +1198,7 @@
         const h = aiMoveHistory.get(u.id) || [];
         h.push(best.c.x + "," + best.c.y);
         h.push(best.q.x + "," + best.q.y);
-        aiMoveHistory.set(u.id, h.slice(-8));
+        aiMoveHistory.set(u.id, h.slice(-12));
         act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
       }
     }
