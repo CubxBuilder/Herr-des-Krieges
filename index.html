@@ -581,8 +581,19 @@
       controls.innerHTML = "";
       if (mode === "online") {
         const exportBtn = document.createElement("button");
-        exportBtn.textContent = "Spielprotokoll herunterladen";
-        exportBtn.onclick = () => { const replay = onlineDebugLog.map((e, i) => ({ index: i + 1, time: e.time, turn: e.turn, player: e.player, phase: e.phase, type: e.type, action: e.data, board: e.board, remaining: e.remaining, pendingAttack: e.pendingAttack })); const blob = new Blob([JSON.stringify({ coordinateSystem: "A1-K11; x=A-K, y=1-11", entries: replay }, null, 2)], { type: "application/json" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "herr-des-krieges-replay.json"; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+        exportBtn.textContent = phase === "finished" ? "Spielverlauf herunterladen" : "Spielprotokoll herunterladen";
+        exportBtn.onclick = () => {
+          const replay = onlineDebugLog.map((e, i) => ({ index: i + 1, time: e.time, turn: e.turn, player: e.player, phase: e.phase, type: e.type, action: e.data, board: e.board, remaining: e.remaining, pendingAttack: e.pendingAttack }));
+          const blob = new Blob([JSON.stringify({ game: "Herr des Krieges", coordinateSystem: "A1-K11; x=A-K, y=1-11", exportedAt: new Date().toISOString(), entries: replay }, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "herr-des-krieges-replay.json";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
         controls.appendChild(exportBtn);
       }
       if (phase === "game" || phase === "finished") return;
