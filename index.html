@@ -334,6 +334,13 @@
     let mode = "offline";
     let me = 0;
     let ws = null;
+    let onlineDebugLog = [];
+    function recordOnlineDebug(type, data) {
+      if (mode !== "online") return;
+      const entry = { time: new Date().toISOString(), turn, phase, player, me, type, data, board: cells.map(c => ({ x: c.x, y: c.y, building: c.building, unit: c.unit })), remaining: JSON.parse(JSON.stringify(remaining)), pendingAttack };
+      onlineDebugLog.push(entry);
+      console.log("[Herr des Krieges Online]", entry);
+    }
     let rng = Math.random;
     let uid = 0;
     let undoStack = [];
@@ -436,11 +443,13 @@
           showMenu('<h2>Spiel erstellt</h2><p>Gib diesen Code deinem Mitspieler:</p><div id="code">' + m.code + '</div><p>Warte auf den zweiten Spieler …</p><button id="bBack">Abbrechen</button>');
           document.getElementById("bBack").onclick = () => { if (ws) ws.close(); ws = null; onlineMenu() };
         } else if (m.t === "start") {
-          mode = "online"; me = m.you; startGame();
+          mode = "online"; me = m.you; onlineDebugLog = []; startGame(); recordOnlineDebug("game-start", { you: me });
         } else if (m.t === "error") {
           setErr(m.msg);
         } else if (m.t === "act") {
+          recordOnlineDebug("server-action", m.a);
           apply(m.a);
+          recordOnlineDebug("state-after-server-action", m.a);
         } else if (m.t === "left") {
           log("Der Gegner hat das Spiel verlassen.");
           if (phase !== "finished") { phase = "finished"; winner = me; pendingAttack = null }
@@ -650,7 +659,7 @@
         a.seed = Math.floor(Math.random() * 4294967296);
       } else if (!ai && !mayAct()) return;
       if (!apply(a)) return;
-      if (mode === "online" && ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ t: "act", a })) } catch (e) { log("Aktion konnte nicht übertragen werden.") } }
+      if (mode === "online" && ws && ws.readyState === 1) { try { recordOnlineDebug("client-action", a); ws.send(JSON.stringify({ t: "act", a })) } catch (e) { log("Aktion konnte nicht übertragen werden.") } }
     }
     function snapshot() { return JSON.stringify({ c: cells.map(c => [c.building, c.unit]), r: remaining, u: uid }) }
     function restore(s) {
