@@ -926,6 +926,8 @@
     }
     let aiTimer = null;
     let level = 3;
+    const aiMoveHistory = new Map();
+    const aiGoals = new Map();
     const lvlNames = ["Sehr leicht", "Leicht", "Mittel", "Schwer", "Sehr schwer"];
     function aiParams() {
       return { k: [.8, 1.2, 1.5, 1.8, 2][level - 1], l: [1, .8, .7, .6, .5][level - 1], d: [0, 0, 10, 20, 30][level - 1], n: [6, 3, 1.2, .5, .15][level - 1], z: [0, 0, .5, .8, 1][level - 1], t: [0, 0, 1, 1, 1][level - 1] };
@@ -964,30 +966,49 @@
       else aiMove2();
     }
     function aiPlace(kind, n, s, list) {
-      const c = pick(list) || pick(freeOwn());
+      const options = list && list.length ? list : freeOwn();
+      const c = pick(options);
       if (!c) return null;
       act({ t: "place", x: c.x, y: c.y, c: { type: kind, name: n, symbol: s } }, true);
       return c;
     }
+    function aiBuildingChoice(name, options) {
+      const enemyBuildings = cells.filter(c => c.building && c.building.owner === 1);
+      const ownBuildings = cells.filter(c => c.building && c.building.owner === 2);
+      let best = null, bestScore = -Infinity;
+      for (const c of options) {
+        let score = Math.random() * 12;
+        score += Math.min(5, c.x - 6) * 1.5;
+        score -= ownBuildings.reduce((v, b) => v + Math.max(0, 4 - dist(c, b)) * 1.8, 0);
+        if (name === "Kaserne" || name === "Kantine") score += enemyBuildings.reduce((v, b) => v + Math.max(0, 5 - dist(c, b)) * 1.2, 0);
+        if (name === "Trainingslager") score += Math.max(0, 7 - c.x) * 3;
+        if (name === "Festung") score += Math.abs(c.y - 5) * -2;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      return best;
+    }
     function aiBuildings() {
-      aiPlace("building", "Festung", "F", freeOwn(c => c.x >= 9 && c.y >= 3 && c.y <= 7));
-      if (level > 1) aiPlace("building", "Kantine", "K", freeOwn(c => c.x >= 8));
-      aiPlace("building", "Trainingslager", "L", freeOwn(c => c.x >= 8));
-      for (let i = 0; i < 2; i++)aiPlace("building", "Kaserne", "B", freeOwn(c => c.x >= 8));
-      for (let i = 0; i < 2; i++)aiPlace("building", "Turm", "T", freeOwn(c => c.x >= 7 && c.x <= 8));
-      for (let i = 0; i < 6; i++)aiPlace("building", "Mauer", "M", freeOwn(c => c.x === 6));
+      const placeBuilding = (name, symbol, options) => { const c = aiBuildingChoice(name, options); if (c) act({ t: "place", x: c.x, y: c.y, c: { type: "building", name, symbol } }, true); };
+      placeBuilding("Festung", "F", freeOwn(c => c.x >= 8 && c.y >= 2 && c.y <= 8));
+      if (level > 1) placeBuilding("Kantine", "K", freeOwn(c => c.x >= 7));
+      placeBuilding("Trainingslager", "L", freeOwn(c => c.x >= 7));
+      for (let i = 0; i < 2; i++)placeBuilding("Kaserne", "B", freeOwn(c => c.x >= 7));
+      for (let i = 0; i < 2; i++)placeBuilding("Turm", "T", freeOwn(c => c.x >= 6 && c.x <= 8));
+      for (let i = 0; i < 6; i++)placeBuilding("Mauer", "M", freeOwn(c => c.x === 6 || c.x === 7));
       act({ t: "next" }, true);
     }
     function aiUnits() {
       const f = cells.find(q => q.building && q.building.name === "Festung" && q.building.owner === 2);
+      if (!f) return;
       act({ t: "place", x: f.x, y: f.y, c: { type: "unit", name: "General", symbol: "G" } }, true);
+      const armySlots = freeOwn(c => c.x <= 8 && (!c.building || c.building.name === "Turm" || c.building.name === "Trainingslager"));
       for (let i = 0; i < 3; i++) {
-        const a = aiPlace("unit", "Armee", "A", freeOwn(c => c.x <= 8));
-        if (a) aiPlace("unit", "Offizier", "O", level >= 3 ? cells.filter(q => isOwnHalf(q, 2) && !q.unit && q !== a && dist(q, a) <= 2 && (!q.building || q.building.name === "Turm" || q.building.name === "Trainingslager")) : []);
+        const a = aiPlace("unit", "Armee", "A", armySlots.filter(c => !c.unit));
+        if (a) { const officerSlots = cells.filter(q => isOwnHalf(q, 2) && !q.unit && q !== a && dist(q, a) <= 2 && (!q.building || q.building.name === "Turm" || q.building.name === "Trainingslager")); aiPlace("unit", "Offizier", "O", officerSlots); }
       }
       for (let i = 0; i < 2; i++)aiPlace("unit", "Offizier", "O", cells.filter(q => isOwnHalf(q, 2) && !q.unit && q.building && (q.building.name === "Turm" || q.building.name === "Trainingslager")));
       const ac = cells.filter(q => q.unit && q.unit.owner === 2 && q.unit.name === "Armee");
-      const sup = () => freeOwn(c => level >= 3 ? ac.some(a => dist(a, c) <= 1) : c.x >= 7 && c.x <= 9);
+      const sup = () => freeOwn(c => c.x <= 9 && ac.some(a => dist(a, c) <= 2));
       for (let i = 0; i < 2; i++)aiPlace("unit", "Artillerie", "X", sup());
       aiPlace("unit", "Magier", "Z", sup());
       act({ t: "next" }, true);
@@ -1034,11 +1055,15 @@
       const ownArmyFor = (u) => u.off != null ? unitCell(u.off) : null;
       const ownOfficerFor = (u) => u.arm != null ? unitCell(u.arm) : null;
       const goalFor = (u, c) => {
-        if (enemyGeneral) return enemyGeneral;
-        if (u.name === "General") return ownArmies.length ? ownArmies[0] : enemies[0] || null;
-        if (u.name === "Offizier") return ownOfficerFor(u) || ownArmies.find(a => !armyLinked(a.unit)) || enemyGeneral || enemies[0] || null;
-        if (u.name === "Armee") return enemyOfficers.length ? enemyOfficers.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : enemies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null);
-        return enemies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null);
+        if (u.name === "General") return ownArmies.length ? ownArmies.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : null;
+        if (u.name === "Offizier") {
+          if (u.arm != null) { const a = unitCell(u.arm); if (a && a.unit && a.unit.off === u.id) return a; }
+          const camp = cells.find(q => q.building && q.building.name === "Trainingslager" && q.building.owner === 2);
+          if (camp && !armyAlive(u)) return camp;
+          return ownArmies.find(a => !armyLinked(a.unit)) || camp || ownGeneral;
+        }
+        if (u.name === "Armee") return enemyOfficers.length ? enemyOfficers.reduce((a, b) => dist(c, a) < dist(c, b) ? a : b) : enemies.filter(e => e.unit.name !== "General").reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null) || enemyGeneral;
+        return enemies.filter(e => e.unit.name !== "General").reduce((a, b) => dist(c, a) < dist(c, b) ? a : b, null) || enemyGeneral;
       };
       const positionScore = (u, c, q) => {
         const goal = goalFor(u, c);
@@ -1056,33 +1081,35 @@
           return score;
         }
         if (u.name === "Armee") {
-          const officer = ownOfficerFor(u);
+          const officer = u.off != null ? unitCell(u.off) : null;
           if (officer && officer.unit && officer.unit.arm === u.id) {
             const oldD = dist(officer, c), newD = dist(officer, q);
-            score += (oldD - newD) * 8;
-            if (newD > 2) score -= 25 + (newD - 2) * 18;
-            else score += 10;
-          } else score -= 25;
+            score += (oldD - newD) * 5;
+            if (newD > 2) score -= 12 + (newD - 2) * 8;
+            else score += 8;
+          }
           score += (oldEnemy - newEnemy) * 4;
           score += Math.max(0, 4 - nearestArmy) * 2;
-          if (enemyCanAttack(q)) score -= 30;
-          if (enemyCanAttackGeneral(q)) score -= 20;
+          if (enemyCanAttack(q)) score -= 20;
+          if (enemyCanAttackGeneral(q)) score -= 12;
           if (q.building && q.building.owner === 1) score += 5;
           return score;
         }
         if (u.name === "Offizier") {
-          const army = ownOfficerFor(u);
+          const army = u.arm != null ? unitCell(u.arm) : null;
           if (army && army.unit && army.unit.off === u.id) {
             const d = dist(army, c), nd = dist(army, q);
-            score += (d - nd) * 10;
-            if (nd > 2) score -= 40 + (nd - 2) * 20;
-            else score += 12;
+            score += (d - nd) * 8;
+            if (nd > 2) score -= 15 + (nd - 2) * 10;
+            else score += 10;
           } else {
             const unlinked = ownArmies.filter(a => !armyLinked(a.unit));
-            score += unlinked.length ? Math.max(0, 8 - distTo(unlinked, q)) * 3 : -5;
+            const camp = cells.find(a => a.building && a.building.name === "Trainingslager" && a.building.owner === 2);
+            if (unlinked.length) score += Math.max(0, 6 - distTo(unlinked, q)) * 3;
+            if (camp && !armyAlive(u)) score += (dist(c, camp) - dist(q, camp)) * 18;
           }
-          if (q.building && q.building.owner === 2 && (q.building.name === "Trainingslager" || q.building.name === "Turm")) score += 10;
-          if (enemyCanAttack(q)) score -= 35;
+          if (q.building && q.building.owner === 2 && (q.building.name === "Trainingslager" || q.building.name === "Turm")) score += 8;
+          if (enemyCanAttack(q)) score -= 20;
           return score;
         }
         score += (oldEnemy - newEnemy) * 4;
@@ -1136,11 +1163,22 @@
             if (enemyCanAttackGeneral(q) && u.name !== "General") score -= 15;
           }
           if (u.name === "General" && t !== "attack") score -= enemyCanAttack(q) ? 250 : 0;
+          const history = aiMoveHistory.get(u.id) || [];
+          const pos = q.x + "," + q.y;
+          if (history.includes(pos)) score -= 35 + history.filter(v => v === pos).length * 20;
+          if (history.length && history[history.length - 1] === c.x + "," + c.y) score -= 25;
           score += Math.random() * P.n;
           if (score > bs) { bs = score; best = { c, q, t, score }; }
         }
       }
-      if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+      if (best) {
+        const u = best.c.unit;
+        const h = aiMoveHistory.get(u.id) || [];
+        h.push(best.c.x + "," + best.c.y);
+        h.push(best.q.x + "," + best.q.y);
+        aiMoveHistory.set(u.id, h.slice(-8));
+        act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+      }
     }
     function aiMove() {
       const gen = cells.find(q => q.unit && q.unit.owner === 1 && q.unit.name === "General");
