@@ -995,24 +995,43 @@
     }
     function aiStep() {
       if (!aiNeeded()) return;
-      if (pendingAttack) { act({ t: "roll", p: 2 }, true); return }
-      if (phase === "buildings") aiBuildings();
-      else if (phase === "units") aiUnits();
-      else if (phase === "assign") aiAssign();
-      else aiMove2();
+      try {
+        if (pendingAttack) { act({ t: "roll", p: 2 }, true); return }
+        if (phase === "buildings") aiBuildings();
+        else if (phase === "units") aiUnits();
+        else if (phase === "assign") aiAssign();
+        else aiMove2();
+      } catch (e) {
+        console.error("KI-Fehler", e);
+        if (phase === "game" && !pendingAttack) aiEmergencyMove();
+      }
+    }
+    function aiOpeningRow() {
+      const opponent = cells.filter(c => c.unit && c.unit.owner === 1 || c.building && c.building.owner === 1);
+      if (!opponent.length) return 5;
+      const weighted = opponent.reduce((sum, c) => sum + c.y, 0) / opponent.length;
+      return Math.max(2, Math.min(8, Math.round(weighted)));
     }
     function aiBuildingChoice(name, options) {
+      const row = aiOpeningRow();
       const plans = {
-        Festung: [[10, 5]],
-        Kantine: [[9, 5]],
-        Trainingslager: [[8, 5]],
-        Kaserne: [[9, 3], [9, 7]],
-        Turm: [[7, 3], [7, 7]],
+        Festung: [[10, row]],
+        Kantine: [[9, Math.max(1, row - 1)]],
+        Trainingslager: [[8, Math.min(9, row + 1)]],
+        Kaserne: [[9, Math.max(1, row - 3)], [9, Math.min(9, row + 3)]],
+        Turm: [[7, Math.max(1, row - 2)], [7, Math.min(9, row + 2)]],
         Mauer: [[6, 0], [6, 1], [6, 2], [6, 8], [6, 9], [6, 10]]
       };
       const index = cells.filter(c => c.building && c.building.owner === 2 && c.building.name === name).length;
-      const target = (plans[name] || [[8, 5]])[Math.min(index, (plans[name] || [[8, 5]]).length - 1)];
-      return aiBestCell(options, c => -(Math.abs(c.x - target[0]) + Math.abs(c.y - target[1])) * 100 - Math.abs(c.x - 8) * 0.01);
+      const targets = plans[name] || [[8, row]];
+      const target = targets[Math.min(index, targets.length - 1)];
+      const enemy = cells.filter(c => c.unit && c.unit.owner === 1 || c.building && c.building.owner === 1);
+      return aiBestCell(options, c => {
+        const enemyDistance = enemy.length ? Math.min(...enemy.map(e => dist(c, e))) : 6;
+        const targetDistance = Math.abs(c.x - target[0]) + Math.abs(c.y - target[1]);
+        const defensiveSpacing = cells.filter(q => q.building && q.building.owner === 2 && dist(q, c) <= 1).length;
+        return -targetDistance * 100 + enemyDistance * (name === "Festung" ? 5 : 1) - defensiveSpacing * 2 - c.x * 0.01;
+      });
     }
     function aiBuildings() {
       const placeBuilding = (name, symbol, filter) => {
@@ -1036,8 +1055,10 @@
       if (!options || !options.length) return null;
       const ownArmies = cells.filter(c => c.unit && c.unit.owner === 2 && c.unit.name === "Armee");
       if (name === "Armee") {
-        const preferred = [[8, 4], [8, 6], [7, 5]][Math.min(ownArmies.length, 2)];
-        return aiBestCell(options, c => -((Math.abs(c.x - preferred[0]) + Math.abs(c.y - preferred[1])) * 100) - Math.abs(c.y - 5) * 0.05);
+        const base = [[8, 4], [8, 6], [7, 5]][Math.min(ownArmies.length, 2)];
+        const rowShift = Math.max(-2, Math.min(2, aiOpeningRow() - 5));
+        const preferred = [base[0], Math.max(1, Math.min(9, base[1] + rowShift))];
+        return aiBestCell(options, c => -((Math.abs(c.x - preferred[0]) + Math.abs(c.y - preferred[1])) * 100) - Math.abs(c.y - aiOpeningRow()) * 0.05);
       }
       if (name === "Offizier" && anchor) {
         return aiBestCell(options, c => -dist(c, anchor) * 100 + (c.x >= anchor.x ? 8 : 0) - (c.building ? 3 : 0) - Math.abs(c.y - anchor.y) * 0.2);
@@ -1388,13 +1409,35 @@
           }
         }
       }
-      if (!best) return;
+      if (!best) {
+        aiEmergencyMove();
+        return;
+      }
       if (best.type === "move") {
         const history = aiMoveHistory.get(best.c.unit.id) || [];
         history.push(best.c.x + "," + best.c.y, best.q.x + "," + best.q.y);
         aiMoveHistory.set(best.c.unit.id, history.slice(-24));
       }
       act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+    }
+    function aiEmergencyMove() {
+      if (phase !== "game" || player !== 2 || pendingAttack) return;
+      const own = cells.filter(c => c.unit && c.unit.owner === 2);
+      const enemies = cells.filter(c => c.unit && c.unit.owner === 1);
+      const enemyGeneral = enemies.find(c => c.unit.name === "General");
+      let best = null;
+      for (const c of own) for (const q of nearbyCells(c)) {
+        const type = actionType(c, q);
+        if (!type) continue;
+        let score = 0;
+        if (type === "attack") score = q.unit.name === "General" ? 100000 : unitValue(q.unit) * 10;
+        else if (type === "attackB") score = aiStrategicBuildingValue(q, enemies) + (q.building.name === "Kantine" ? 20 : 0);
+        else if (c.unit.name === "Armee" && enemyGeneral) score = dist(c, enemyGeneral) - dist(q, enemyGeneral);
+        else if (enemies.length) score = Math.min(...enemies.map(e => dist(c, e))) - Math.min(...enemies.map(e => dist(q, e)));
+        if (!best || score > best.score || score === best.score && aiCellOrder(q, best.q) < 0) best = { c, q, score };
+      }
+      if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
+      else if (canAct(2)) console.error("KI konnte keine gültige Aktion auswählen.");
     }
     function aiMove() { aiMove2() }
     preload();
