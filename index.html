@@ -16,6 +16,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--text);outline-o
 button.primary{background:var(--text);color:#fff;border-color:var(--text)}
 button.primary:hover:not(:disabled){background:#000}
 button.sel{border:2px solid var(--text);background:#ddd}
+input[type=range]{padding:0;border:0;margin:14px 0}
+#lvl{font-weight:700;font-size:1.2rem}
 #menu{max-width:380px;margin:60px auto;background:var(--panel);border:1px solid #ccc;border-radius:10px;padding:28px}
 #menu h2{margin:0 0 18px;font-size:1.3rem}
 #menu button{display:block;width:100%;margin:10px 0}
@@ -145,7 +147,7 @@ menu.innerHTML=html;
 function mainMenu(){
 showMenu('<h2>Spielmodus</h2><button class="primary" id="bOff">Offline spielen</button><button id="bCpu">Gegen Computer spielen</button><button id="bOn">Online spielen</button>');
 document.getElementById("bOff").onclick=()=>{mode="offline";me=0;startGame()};
-document.getElementById("bCpu").onclick=()=>{mode="computer";me=1;startGame()};
+document.getElementById("bCpu").onclick=cpuMenu;
 document.getElementById("bOn").onclick=onlineMenu;
 }
 function onlineMenu(){
@@ -202,7 +204,7 @@ function startGame(){
 menu.style.display="none";
 gameEl.style.display="block";
 logs=[];
-log(mode==="online"?"Verbunden. Du bist Spieler "+me+(me===1?" (links).":" (rechts)."):mode==="computer"?"Spiel gegen den Computer gestartet. Du bist Spieler 1 (links).":"Offline-Spiel gestartet.");
+log(mode==="online"?"Verbunden. Du bist Spieler "+me+(me===1?" (links).":" (rechts)."):mode==="computer"?"Computer-Gegner ("+lvlNames[level-1]+"). Du bist Spieler 1 (links).":"Offline-Spiel gestartet.");
 render();
 }
 function render(){
@@ -669,6 +671,21 @@ chosen=null;
 endTurn(actor);
 }
 let aiTimer=null;
+let level=3;
+const lvlNames=["Sehr leicht","Leicht","Mittel","Schwer","Sehr schwer"];
+function aiParams(){
+return{k:[.8,1.2,1.5,1.8,2][level-1],l:[1,.8,.7,.6,.5][level-1],d:[0,0,0,15,30][level-1],n:[8,4,2,.8,.3][level-1],z:[0,0,.5,.8,1][level-1]};
+}
+function cpuMenu(){
+showMenu('<h2>Gegen Computer</h2><p>Schwierigkeit:</p><div id="lvl"></div><input type="range" id="lvlIn" min="1" max="5" step="1" value="'+level+'"><button class="primary" id="bStart">Spiel starten</button><button id="bBack">Zurück</button>');
+const inp=document.getElementById("lvlIn");
+const out=document.getElementById("lvl");
+const upd=()=>{level=+inp.value;out.textContent=level+" – "+lvlNames[level-1]};
+inp.oninput=upd;
+upd();
+document.getElementById("bStart").onclick=()=>{mode="computer";me=1;startGame()};
+document.getElementById("bBack").onclick=mainMenu;
+}
 const pick=a=>a.length?a[Math.floor(Math.random()*a.length)]:null;
 const wp=d=>Math.max(.05,Math.min(.95,.5+d/30));
 const unitValue=u=>({General:1000,Armee:25,Offizier:12,Artillerie:15,Magier:15}[u.name]||10);
@@ -700,7 +717,7 @@ return c;
 }
 function aiBuildings(){
 aiPlace("building","Festung","F",freeOwn(c=>c.x>=9&&c.y>=3&&c.y<=7));
-aiPlace("building","Kantine","K",freeOwn(c=>c.x>=8));
+if(level>1)aiPlace("building","Kantine","K",freeOwn(c=>c.x>=8));
 aiPlace("building","Trainingslager","L",freeOwn(c=>c.x>=8));
 for(let i=0;i<2;i++)aiPlace("building","Kaserne","B",freeOwn(c=>c.x>=8));
 for(let i=0;i<2;i++)aiPlace("building","Turm","T",freeOwn(c=>c.x>=7&&c.x<=8));
@@ -712,11 +729,13 @@ const f=cells.find(q=>q.building&&q.building.name==="Festung"&&q.building.owner=
 act({t:"place",x:f.x,y:f.y,c:{type:"unit",name:"General",symbol:"G"}},true);
 for(let i=0;i<3;i++){
 const a=aiPlace("unit","Armee","A",freeOwn(c=>c.x<=8));
-if(a)aiPlace("unit","Offizier","O",cells.filter(q=>isOwnHalf(q,2)&&!q.unit&&q!==a&&dist(q,a)<=2&&(!q.building||q.building.name==="Turm"||q.building.name==="Trainingslager")));
+if(a)aiPlace("unit","Offizier","O",level>=3?cells.filter(q=>isOwnHalf(q,2)&&!q.unit&&q!==a&&dist(q,a)<=2&&(!q.building||q.building.name==="Turm"||q.building.name==="Trainingslager")):[]);
 }
 for(let i=0;i<2;i++)aiPlace("unit","Offizier","O",cells.filter(q=>isOwnHalf(q,2)&&!q.unit&&q.building&&(q.building.name==="Turm"||q.building.name==="Trainingslager")));
-for(let i=0;i<2;i++)aiPlace("unit","Artillerie","X",freeOwn(c=>c.x>=7&&c.x<=9));
-aiPlace("unit","Magier","Z",freeOwn(c=>c.x>=7&&c.x<=9));
+const ac=cells.filter(q=>q.unit&&q.unit.owner===2&&q.unit.name==="Armee");
+const sup=()=>freeOwn(c=>level>=3?ac.some(a=>dist(a,c)<=1):c.x>=7&&c.x<=9);
+for(let i=0;i<2;i++)aiPlace("unit","Artillerie","X",sup());
+aiPlace("unit","Magier","Z",sup());
 act({t:"next"},true);
 }
 function aiAssign(){
@@ -745,6 +764,8 @@ function aiMove(){
 const gen=cells.find(q=>q.unit&&q.unit.owner===1&&q.unit.name==="General");
 const arms=cells.filter(q=>q.unit&&q.unit.owner===2&&q.unit.name==="Armee");
 const dn=x=>arms.length?Math.min(...arms.map(a=>dist(a,x))):0;
+const P=aiParams();
+const gen2=cells.find(q=>q.unit&&q.unit.owner===2&&q.unit.name==="General");
 let best=null;
 let bs=-1e9;
 cells.forEach(c=>{
@@ -756,7 +777,8 @@ if(!t)return;
 let s;
 if(t==="attack"){
 const p=wp(estRoll(c,2)-estRoll(q,1));
-s=p*unitValue(q.unit)*1.5-(1-p)*(u.name==="General"?1000:unitValue(u)*.7);
+s=p*unitValue(q.unit)*P.k-(1-p)*(u.name==="General"?1000:unitValue(u)*P.l);
+if(gen2&&dist(q,gen2)<=2)s+=P.d;
 }else if(t==="attackB"){
 let d=0;
 supportUnits(q,1).forEach(r=>d+=(supportDice(r.unit)+1)/2);
@@ -772,8 +794,13 @@ else s=q.building&&q.building.name==="Trainingslager"?3:-1;
 const oc=u.off!=null?unitCell(u.off):null;
 s=gd*.8-(oc&&oc.unit.arm===u.id&&dist(oc,q)>2?3:0);
 }else s=(dn(c)-dn(q))+gd*.2;
+if(P.z>0)cells.forEach(e=>{
+if(!e.unit||e.unit.owner!==1||dist(e,q)>1)return;
+if((e.unit.name==="Armee"||e.unit.name==="Artillerie")&&adj(e,q)!==1)return;
+s-=(1-wp(estRoll(c,2)-estRoll(e,1)))*unitValue(u)*.7*P.z;
+});
 }
-s+=Math.random()*.5;
+s+=Math.random()*P.n;
 if(s>bs){bs=s;best={c,q}}
 });
 });
