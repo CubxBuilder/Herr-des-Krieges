@@ -1090,8 +1090,12 @@
       const targetBuildings = enemyKeyBuildings.slice().sort((a,b) => ({Festung:5,Trainingslager:4,Kaserne:3,Kantine:3}[b.building.name]||1)-({Festung:5,Trainingslager:4,Kaserne:3,Kantine:3}[a.building.name]||1));
       const goalFor = (u, c) => {
         if (u.name === "General") {
-          if (enemyNearGeneral.length && ownArmies.length) return closest(c, ownArmies.filter(a => dist(a, ownGeneral) <= 3) ) || closest(c, ownArmies);
-          return closest(c, ownArmies) || (enemyGeneral ? enemyGeneral : null);
+          if (enemyNearGeneral.length && ownArmies.length) return closest(c, ownArmies.filter(a => dist(a, ownGeneral) <= 3)) || closest(c, ownArmies);
+          const enemyUnits = enemies.filter(e => e.unit.name !== "General");
+          if (enemyGeneral && dist(c, enemyGeneral) <= 5) return enemyGeneral;
+          if (enemyUnits.length) return closest(c, enemyUnits);
+          if (targetBuildings.length) return closest(c, targetBuildings);
+          return enemyGeneral || closest(c, ownArmies);
         }
         if (u.name === "Armee") {
           const officer = validLinkedOfficer(u);
@@ -1145,7 +1149,11 @@
         const importance = ({Festung:1700, Trainingslager:1300, Kaserne:950, Kantine:900, Turm:450}[b.name] || buildingValue(b) * 1.3);
         let s = chance * importance * 2.2 - (1 - chance) * value(u) * .8;
         s += 220 + (b.hp <= 1 ? 300 : 0);
-        if (chance < .2) s -= 700;
+        if (chance < .15) s -= 2600;
+        else if (chance < .25) s -= 1800;
+        else if (chance < .35) s -= 950;
+        if (chance < .2 && b.hp > 1) s -= 700;
+        if (b.name === "Turm" && chance < .35) s -= 1200;
         if (u.name === "Armee" && officerPenalty(c)) s -= 250;
         return s;
       };
@@ -1178,8 +1186,8 @@
         const goal = goalFor(u, c);
         if (goal) {
           const d0 = dist(c, goal), d1 = dist(q, goal);
-          s += (d0 - d1) * (u.name === "Armee" ? 45 : u.name === "Offizier" ? 35 : u.name === "General" ? 10 : 20);
-          if (d1 === 1) s += u.name === "Armee" ? 50 : 25;
+          s += (d0 - d1) * (u.name === "Armee" ? 45 : u.name === "Offizier" ? 35 : u.name === "General" ? 65 : 20);
+          if (d1 === 1) s += u.name === "Armee" ? 50 : u.name === "General" ? 100 : 25;
           if (d1 === 0) s -= 45;
         }
         if (u.name === "Armee") {
@@ -1207,6 +1215,8 @@
         } else if (u.name === "General") {
           s -= enemies.filter(e => dist(e, q) <= 1).length * 280;
           if (ownArmies.some(a => dist(a, q) <= 2)) s += 25;
+          if (enemyGeneral && dist(q, enemyGeneral) <= 3) s += 180;
+          if (enemies.some(e => e.unit.name !== "General" && dist(q, e) <= 2)) s += 80;
         } else {
           s += Math.max(0, 4 - distTo(ownArmies, q)) * 8;
         }
