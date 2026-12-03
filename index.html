@@ -357,6 +357,21 @@
       console.log("[Herr des Krieges Online]", entry);
     }
     let rng = Math.random;
+    const moveSound = new Audio("assets/sounds/move.mp3");
+    const diceSounds = [
+      new Audio("assets/sounds/dice1.mp3"),
+      new Audio("assets/sounds/dice2.mp3"),
+      new Audio("assets/sounds/dice3.mp3")
+    ];
+    function playMoveSound() {
+      moveSound.currentTime = 0;
+      moveSound.play().catch(() => {});
+    }
+    function playDiceSound() {
+      const sound = diceSounds[Math.floor(Math.random() * diceSounds.length)];
+      sound.currentTime = 0;
+      sound.play().catch(() => {});
+    }
     let uid = 0;
     let undoStack = [];
     const imgOk = {};
@@ -806,6 +821,7 @@
       const u = from.unit;
       to.unit = u;
       from.unit = null;
+      playMoveSound();
       u.wait = 0;
       endTurn(u);
       return true;
@@ -853,6 +869,7 @@
     }
     function rollPlayer(p) {
       if (!pendingAttack || pendingAttack.rolls[p] !== null) return false;
+      playDiceSound();
       let c;
       if (pendingAttack.targetUnit) {
         if (p !== pendingAttack.from.unit.owner && p !== pendingAttack.targetUnit.owner) return false;
