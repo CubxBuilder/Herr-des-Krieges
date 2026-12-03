@@ -368,7 +368,7 @@
       unitTypes.forEach(([n, s, c]) => remaining[p][n] = c);
     }
     for (let y = 0; y < H; y++)for (let x = 0; x < W; x++)cells.push({ x, y, building: null, unit: null });
-    const cellAt = (x, y) => cells[y * W + x];
+    const cellAt = (x, y) => x < 0 || y < 0 || x >= W || y >= H ? null : cells[y * W + x];
     function imgKey(o, kind, s) { return "p" + o + kind + s.toLowerCase() }
     function imgSrc(k) { return "assets/" + k + ".png" }
     function probe(k) {
@@ -1464,7 +1464,332 @@
       if (best) act({ t: "move", fx: best.c.x, fy: best.c.y, tx: best.q.x, ty: best.q.y }, true);
       else if (canAct(2)) console.error("KI konnte keine gültige Aktion auswählen.");
     }
-    function aiMove() { aiMove2() }
+    const AI_WIN = 40000;
+const AI_VAL = { Armee: 100, Offizier: 38, Artillerie: 46, Magier: 52 };
+const AI_LV = [null, { d: 0, k: 0, noise: 240, blunder: 0.3, ms: 30, plan: 0 }, { d: 0, k: 0, noise: 120, blunder: 0.12, ms: 40, plan: 0 }, { d: 1, k: 6, noise: 40, blunder: 0.03, ms: 120, plan: 1 }, { d: 1, k: 16, noise: 10, blunder: 0, ms: 240, plan: 2 }, { d: 1, k: 40, noise: 2, blunder: 0, ms: 340, plan: 2 }];
+const AI_W = {
+  defend: { wApp: 10, wCoh: 22, wSafe: 2.2, wPress: 0.5, econ: 0.7, wFort: 7 },
+  economy: { wApp: 26, wCoh: 20, wSafe: 1.2, wPress: 0.9, econ: 1.4, wFort: 3 },
+  assault: { wApp: 28, wCoh: 18, wSafe: 1.2, wPress: 1.3, econ: 1, wFort: 3 },
+  mass: { wApp: 6, wCoh: 26, wSafe: 1.4, wPress: 0.8, econ: 1, wFort: 4 }
+};
+let aiMe = 2, aiOp = 1, aiFails = 0;
+const AI_D = {};
+const NB8 = cells.map(c => { const o = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = c.x + dx, y = c.y + dy; if ((dx || dy) && x >= 0 && y >= 0 && x < W && y < H) o.push(y * W + x) } return o });
+const NB4 = cells.map(c => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [c.x + dx, c.y + dy]).filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H).map(([x, y]) => y * W + x));
+function aiDice(n) { if (!AI_D[n]) { const a = new Array(n + 1).fill(1 / n); a[0] = 0; AI_D[n] = a } return AI_D[n] }
+function aiConv(a, b) { const r = new Array(a.length + b.length - 1).fill(0); for (let i = 0; i < a.length; i++) { const x = a[i]; if (!x) continue; for (let j = 0; j < b.length; j++) r[i + j] += x * b[j] } return r }
+function aiHalf(a) { const r = new Array((a.length >> 1) + 1).fill(0); for (let i = 0; i < a.length; i++) r[i >> 1] += a[i]; return r }
+function aiCmp(a, d) {
+  const cdf = new Array(Math.max(a.length, d.length) + 1).fill(0);
+  let s = 0;
+  for (let k = 0; k < cdf.length; k++) { s += k < d.length ? d[k] : 0; cdf[k] = s }
+  let w = 0, l = 0, t = 0;
+  for (let i = 0; i < a.length; i++) { if (!a[i]) continue; const below = i > 0 ? cdf[i - 1] : 0; const eq = i < d.length ? d[i] : 0; w += a[i] * below; t += a[i] * eq; l += a[i] * Math.max(0, 1 - below - eq) }
+  return { w, l, t };
+}
+function aiRollDist(i, p) {
+  const c = cells[i], u = c.unit;
+  let d = aiDice(diceFor(u));
+  if (!hasBuilding(p, "Kantine")) d = aiHalf(d);
+  if (u.name === "Armee") {
+    if (!hasBuilding(p, "Kaserne")) d = aiHalf(d);
+    if (officerPenalty(c)) d = aiHalf(d);
+  }
+  for (const j of NB8[i]) { const q = cells[j]; if (q.unit && q.unit.owner === p && q.unit.name !== "Armee" && q.unit.name !== "Offizier") d = aiConv(d, aiDice(supportDice(q.unit))) }
+  if (u.name === "Armee") for (const j of NB4[i]) { const q = cells[j]; if (q.unit && q.unit.owner === p && q.unit.name === "Armee") d = aiConv(d, aiDice(20)) }
+  for (const j of NB8[i]) { const q = cells[j]; if (q.building && q.building.name === "Turm" && q.building.owner === p && q.unit && q.unit.name === "Offizier") d = aiConv(d, aiDice(6)) }
+  return d;
+}
+function aiPBuilding(att, j, p) {
+  let d = [1];
+  for (const k of NB8[j]) { const q = cells[k]; if (q.unit && q.unit.owner === p && q.unit.name !== "Armee" && q.unit.name !== "Offizier") d = aiConv(d, aiDice(supportDice(q.unit))) }
+  for (const k of NB8[j]) { const q = cells[k]; if (q.building && q.building.name === "Turm" && q.building.owner === p && q.unit && q.unit.name === "Offizier") d = aiConv(d, aiDice(6)) }
+  const hp = cells[j].building.hp;
+  const cum = [];
+  let s = 0;
+  for (let k = 0; k < att.length + d.length; k++) { s += k < d.length ? d[k] : 0; cum[k] = s }
+  let pr = 0;
+  for (let a = 0; a < att.length; a++) { const t = a - hp - 1; if (att[a] && t >= 0) pr += att[a] * cum[t] }
+  return pr;
+}
+function aiScan() {
+  const E = { my: [], en: [], pos: [], kan: [0, 0, 0], kas: [0, 0, 0], camp: [0, 0, 0], tow: [0, 0, 0], wall: [0, 0, 0], cp: [], mg: -1, eg: -1 };
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], b = c.building, u = c.unit;
+    if (b) { const o = b.owner; if (b.name === "Kantine") E.kan[o]++; else if (b.name === "Kaserne") E.kas[o]++; else if (b.name === "Trainingslager") { E.camp[o]++; E.cp[o] = i } else if (b.name === "Turm") E.tow[o]++; else if (b.name === "Mauer") E.wall[o]++ }
+    if (u) {
+      E.pos[u.id] = i;
+      if (u.owner === aiMe) { E.my.push(i); if (u.name === "General") E.mg = i } else { E.en.push(i); if (u.name === "General") E.eg = i }
+    }
+  }
+  return E;
+}
+function aiStat(i, p, E) {
+  const c = cells[i], u = c.unit, n = diceFor(u);
+  let m = (n + 1) / 2, v = (n * n - 1) / 12;
+  if (!E.kan[p]) { m /= 2; v /= 4 }
+  if (u.name === "Armee") {
+    if (!E.kas[p]) { m /= 2; v /= 4 }
+    const oi = u.off != null ? E.pos[u.off] : undefined;
+    if (oi === undefined || cells[oi].unit.arm !== u.id || dist(cells[oi], c) > 2) { m /= 2; v /= 4 }
+  }
+  for (const j of NB8[i]) {
+    const q = cells[j];
+    if (q.unit && q.unit.owner === p && q.unit.name !== "Armee" && q.unit.name !== "Offizier") { const s = supportDice(q.unit); m += (s + 1) / 2; v += (s * s - 1) / 12 }
+    if (q.building && q.building.name === "Turm" && q.building.owner === p && q.unit && q.unit.name === "Offizier") { m += 3.5; v += 2.9167 }
+  }
+  if (u.name === "Armee") for (const j of NB4[i]) { const q = cells[j]; if (q.unit && q.unit.owner === p && q.unit.name === "Armee") { m += 10.5; v += 33.25 } }
+  return [m, v];
+}
+function aiPW(a, d) { const z = (a[0] - d[0] - 0.5) / Math.sqrt(a[1] + d[1] + 0.01); return 1 / (1 + Math.exp(-1.702 * z)) }
+function aiEval(cx) {
+  const E = aiScan();
+  if (E.mg < 0) return -AI_WIN;
+  if (E.eg < 0) return AI_WIN;
+  const mgc = cells[E.mg], egc = cells[E.eg];
+  const val = i => {
+    const u = cells[i].unit;
+    let v = AI_VAL[u.name] || 0;
+    if (u.name === "Armee") { const oi = u.off != null ? E.pos[u.off] : undefined; if (oi === undefined || cells[oi].unit.arm !== u.id) v *= 0.5; else if (dist(cells[oi], cells[i]) > 2) v *= 0.65 }
+    return v;
+  };
+  let s = 0, gap = 9;
+  const ma = [], ms = [];
+  for (const i of E.my) if (cells[i].unit.name === "Armee") for (const j of E.en) { const d = dist(cells[i], cells[j]); if (d < gap) gap = d }
+  const far = gap > 4;
+  for (const i of E.my) {
+    const u = cells[i].unit;
+    s += val(i);
+    if (u.name === "Armee") { ma.push(i); s -= cx.wApp * (far ? 1.6 : 1) * Math.min(cx.f[i], 24) }
+    else if (u.name === "Artillerie" || u.name === "Magier") ms.push(i);
+    else if (u.name === "Offizier") {
+      const ai = u.arm != null ? E.pos[u.arm] : undefined;
+      if (ai !== undefined && cells[ai].unit.off === u.id) s -= 8 * Math.max(0, dist(cells[i], cells[ai]) - 1);
+      else { if (cells[i].building) s += cells[i].building.name === "Trainingslager" ? 30 : 8; if (E.cp[aiMe] !== undefined) s -= 4 * dist(cells[i], cells[E.cp[aiMe]]) }
+    }
+  }
+  for (const j of E.en) s -= val(j) * 1.03;
+  for (let x = 0; x < ma.length; x++) for (let y = x + 1; y < ma.length; y++) {
+    const m = Math.abs(cells[ma[x]].x - cells[ma[y]].x) + Math.abs(cells[ma[x]].y - cells[ma[y]].y);
+    if (m <= 3) s += cx.wCoh * (far ? 0.35 : 1) * (m === 1 ? 1 : m === 2 ? 0.4 : 0.12);
+  }
+  for (const i of ms) { let b = 9; for (const a of ma) { const d = dist(cells[i], cells[a]); if (d < b) b = d } s += b <= 1 ? 14 : -3 * Math.min(b - 1, 6) }
+  if (cx.fort >= 0) s -= cx.wFort * dist(mgc, cells[cx.fort]);
+  const econ = p => (E.kan[p] ? 230 : 0) + (E.kas[p] ? 150 : 0) + Math.max(0, E.kas[p] - 1) * 25 + (E.camp[p] ? 90 : 0) + E.tow[p] * 18;
+  s += econ(aiMe) - cx.econ * econ(aiOp) + E.wall[aiMe] * 3 - E.wall[aiOp] * 14;
+  const gd = aiStat(E.mg, aiMe, E), ed = aiStat(E.eg, aiOp, E);
+  let safe = 1, tp = 1;
+  for (const j of E.en) {
+    const c = cells[j], u = c.unit;
+    const orth = u.name === "Armee";
+    const d = orth ? Math.abs(c.x - mgc.x) + Math.abs(c.y - mgc.y) : dist(c, mgc);
+    if (d > 3) continue;
+    safe *= 1 - (d === 1 ? 1 : d === 2 ? 0.4 : 0.12) * aiPW(aiStat(j, aiOp, E), gd);
+  }
+  for (const i of E.my) {
+    const c = cells[i], u = c.unit;
+    if (u.name === "General") continue;
+    const orth = u.name === "Armee";
+    const d = orth ? Math.abs(c.x - egc.x) + Math.abs(c.y - egc.y) : dist(c, egc);
+    if (d > 3) continue;
+    tp *= 1 - (d === 1 ? 1 : d === 2 ? 0.35 : 0.1) * aiPW(aiStat(i, aiMe, E), ed);
+  }
+  s -= cx.wSafe * AI_WIN * 0.08 * (1 - safe);
+  s += cx.wPress * AI_WIN * 0.09 * (1 - tp);
+  return s;
+}
+function aiActions(side) {
+  const out = [];
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i], u = c.unit;
+    if (!u || u.owner !== side) continue;
+    for (const j of NB8[i]) {
+      const q = cells[j];
+      if (q.x !== c.x && q.y !== c.y) {
+        if (u.name === "Armee") continue;
+        if (u.name === "Artillerie" && !(q.unit ? q.unit.owner !== side : q.building && q.building.owner !== side)) continue;
+      }
+      if (q.unit) { if (q.unit.owner !== side) out.push({ i, j, t: "attack" }) }
+      else if (q.building) {
+        if (q.building.owner !== side) out.push({ i, j, t: "attackB" });
+        else if (u.name === "Offizier" && (q.building.name === "Turm" || q.building.name === "Trainingslager")) out.push({ i, j, t: "move" });
+      } else out.push({ i, j, t: "move" });
+    }
+  }
+  return out;
+}
+function aiAfter(a, side, cx, depth) {
+  const c = cells[a.i], q = cells[a.j], u = c.unit;
+  const sgn = side === aiMe ? 1 : -1;
+  let outs;
+  if (a.t === "move") outs = [[1, "move"]];
+  else if (a.t === "attack") { const r = aiCmp(aiRollDist(a.i, side), aiRollDist(a.j, 3 - side)); outs = [[r.w, "win"], [r.l, "lose"], [r.t, "tie"]] }
+  else { const pd = aiPBuilding(aiRollDist(a.i, side), a.j, 3 - side); outs = [[pd, "destroy"], [1 - pd, "hold"]] }
+  let total = 0;
+  for (const [p, k] of outs) {
+    if (p < 1e-9) continue;
+    let undo;
+    if (k === "move") { q.unit = u; c.unit = null; undo = () => { c.unit = u; q.unit = null } }
+    else if (k === "win") {
+      const vic = q.unit;
+      if (vic.name === "General") { total += p * sgn * AI_WIN; continue }
+      q.unit = null;
+      undo = () => { q.unit = vic };
+    } else if (k === "lose") {
+      if (u.name === "General") { total += p * -sgn * AI_WIN; continue }
+      c.unit = null;
+      undo = () => { c.unit = u };
+    } else if (k === "destroy") { const b = q.building; q.building = null; undo = () => { q.building = b } }
+    else undo = () => { };
+    total += p * (depth > 0 ? aiReply(cx) : aiEval(cx));
+    undo();
+  }
+  return total;
+}
+function aiReply(cx) {
+  const acts = aiActions(aiOp);
+  if (!acts.length) return aiEval(cx);
+  let worst = Infinity, sum = 0;
+  for (const a of acts) { const v = aiAfter(a, aiOp, cx, 0); if (v < worst) worst = v; sum += v }
+  return worst * (1 - cx.beta) + sum / acts.length * cx.beta;
+}
+function aiField(targets) {
+  const d = new Array(cells.length).fill(99);
+  const q = [];
+  const pass = j => { const b = cells[j].building; return !b || (b.owner === aiOp && b.name === "Mauer") };
+  for (const t of targets) for (const j of NB4[t]) { if (!pass(j)) continue; const w = cells[j].building ? 4 : 0; if (w < d[j]) { d[j] = w; q.push(j) } }
+  for (let h = 0; h < q.length && h < 5000; h++) {
+    const i = q[h];
+    for (const j of NB4[i]) { if (!pass(j)) continue; const w = d[i] + (cells[j].building ? 4 : 1); if (w < d[j]) { d[j] = w; q.push(j) } }
+  }
+  return d;
+}
+function aiMakePlan(lv) {
+  const E = aiScan();
+  const key = "plan" + aiMe;
+  const prev = aiGoals.get(key) || { mode: "mass", since: turn };
+  const mgc = cells[E.mg];
+  const force = (list, p) => { let t = 0; for (const i of list) { const u = cells[i].unit; if (u.name === "General") continue; const m = aiStat(i, p, E)[0]; t += u.name === "Armee" ? m : m * 0.3 } return t };
+  const ratio = (force(E.my, aiMe) + 1) / (force(E.en, aiOp) + 1);
+  let near = 0;
+  for (const j of E.en) { const d = dist(cells[j], mgc); if (d <= 3 && cells[j].unit.name !== "Offizier") near += aiStat(j, aiOp, E)[0] * (d === 1 ? 1 : d === 2 ? 0.7 : 0.4) }
+  let guard = aiStat(E.mg, aiMe, E)[0] * 0.8 + 6;
+  for (const i of E.my) if (i !== E.mg && dist(cells[i], mgc) <= 2) guard += aiStat(i, aiMe, E)[0] * 0.8;
+  const danger = near / guard;
+  let mode = prev.mode;
+  const age = turn - prev.since;
+  if (lv.plan === 0) mode = "assault";
+  else if (danger > 0.9 || (prev.mode === "defend" && danger > 0.45)) mode = "defend";
+  else if (age >= 4 || prev.mode === "defend") {
+    if (lv.plan > 1 && E.kan[aiOp] > 0 && ratio >= 0.95 && turn < 150) mode = "economy";
+    else if (ratio >= 1.1 || turn >= 36 || E.kan[aiOp] === 0) mode = "assault";
+    else mode = "mass";
+  }
+  if (mode !== prev.mode || !aiGoals.has(key)) aiGoals.set(key, { mode, since: turn });
+  const pick = name => { const r = []; for (let i = 0; i < cells.length; i++) { const b = cells[i].building; if (b && b.owner === aiOp && b.name === name) r.push(i) } return r };
+  let tg;
+  if (mode === "defend") {
+    let bj = -1, bd = 99;
+    for (const j of E.en) { if (cells[j].unit.name === "Offizier") continue; const d = dist(cells[j], mgc); if (d < bd) { bd = d; bj = j } }
+    tg = [bj >= 0 ? bj : E.eg];
+  } else if (mode === "economy") {
+    tg = pick("Kantine");
+    if (!tg.length) tg = [E.eg];
+  } else tg = [E.eg];
+  let f = aiField(tg);
+  let f2 = null;
+  if (mode === "economy") f2 = aiField([E.eg]);
+  else if (mode === "assault") { const sec = pick("Kantine").concat(pick("Kaserne")); if (sec.length) f2 = aiField(sec) }
+  if (f2) f = f.map((v, i) => Math.min(v, f2[i] * 1.4 + 3));
+  let fort = -1;
+  for (let i = 0; i < cells.length; i++) { const b = cells[i].building; if (b && b.owner === aiMe && b.name === "Festung") fort = i }
+  const evKey = "ev" + aiMe;
+  const cnt = cells.filter(c => c.unit).length + cells.filter(c => c.building).length;
+  let ev = aiGoals.get(evKey);
+  if (!ev || ev.cnt !== cnt) { ev = { cnt, turn }; aiGoals.set(evKey, ev) }
+  const beta = lv.plan > 1 ? Math.min(0.85, Math.max(0, (turn - ev.turn - 20) / 50)) : 0;
+  return Object.assign({ mode, f, fort, beta }, AI_W[mode]);
+}
+function aiGauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2 }
+function aiDo(a) {
+  const c = cells[a.i], q = cells[a.j], u = c.unit;
+  if (!u || !actionType(c, q)) return false;
+  if (a.t === "move") { const h = aiMoveHistory.get(u.id) || []; h.push(c.x + "," + c.y); aiMoveHistory.set(u.id, h.slice(-8)) }
+  act({ t: "move", fx: c.x, fy: c.y, tx: q.x, ty: q.y }, true);
+  return pendingAttack !== null || phase === "finished" || cells[a.i].unit !== u;
+}
+function aiFallback() {
+  const side = player;
+  const acts = aiActions(side).filter(a => actionType(cells[a.i], cells[a.j]));
+  if (!acts.length) return false;
+  const pick = acts.find(a => a.t === "attack" && cells[a.j].unit.name === "General") || acts[Math.floor(Math.random() * acts.length)];
+  return aiDo(pick);
+}
+function aiThink(side, lvl) {
+  aiMe = side || 2;
+  aiOp = 3 - aiMe;
+  const lv = AI_LV[lvl || level] || AI_LV[3];
+  const t0 = performance.now();
+  const acts = aiActions(aiMe);
+  if (!acts.length) return false;
+  if (Math.random() < lv.blunder) return aiDo(acts[Math.floor(Math.random() * acts.length)]);
+  const cx = aiMakePlan(lv);
+  for (const a of acts) {
+    const u = cells[a.i].unit;
+    let pen = 0;
+    if (a.t === "move") { const h = aiMoveHistory.get(u.id) || []; const key = cells[a.j].x + "," + cells[a.j].y; pen = h.filter(v => v === key).length * 14 }
+    a.n = (lv.noise ? aiGauss() * lv.noise : 0) - pen;
+    a.s = aiAfter(a, aiMe, cx, 0) + a.n;
+  }
+  acts.sort((x, y) => y.s - x.s);
+  let best = acts[0];
+  if (lv.d > 0) {
+    let bv = -Infinity, done = 0;
+    for (const a of acts.slice(0, lv.k)) {
+      if (done >= 3 && performance.now() - t0 > lv.ms) break;
+      const v = aiAfter(a, aiMe, cx, 1) + a.n;
+      if (v > bv) { bv = v; best = a }
+      done++;
+    }
+  }
+  return aiDo(best);
+}
+function aiPhaseFallback() {
+  if (phase === "buildings") {
+    if (remaining[2].Festung > 0) { const c = freeOwn()[0]; if (c) act({ t: "place", x: c.x, y: c.y, c: { type: "building", name: "Festung", symbol: "F" } }, true) }
+  } else if (phase === "units") {
+    const f = cells.find(c => c.building && c.building.owner === 2 && c.building.name === "Festung");
+    if (remaining[2].General > 0 && f) act({ t: "place", x: f.x, y: f.y, c: { type: "unit", name: "General", symbol: "G" } }, true);
+    if (remaining[2].Armee >= unitTypes[2][2]) { const c = freeOwn(q => !q.building)[0]; if (c) act({ t: "place", x: c.x, y: c.y, c: { type: "unit", name: "Armee", symbol: "A" } }, true) }
+  } else if (phase === "assign") {
+    const offs = cells.filter(c => c.unit && c.unit.owner === 2 && c.unit.name === "Offizier" && !armyAlive(c.unit));
+    const arms = cells.filter(c => c.unit && c.unit.owner === 2 && c.unit.name === "Armee" && !armyLinked(c.unit));
+    arms.forEach(a => { const o = offs.shift(); if (o) act({ t: "assign", ax: a.x, ay: a.y, ox: o.x, oy: o.y }, true) });
+  }
+  act({ t: "next" }, true);
+}
+function aiStep() {
+  if (!aiNeeded()) return;
+  const before = replayHistory.length;
+  try {
+    if (pendingAttack) act({ t: "roll", p: 2 }, true);
+    else if (phase === "buildings") aiBuildings();
+    else if (phase === "units") aiUnits();
+    else if (phase === "assign") aiAssign();
+    else if (!aiThink(2)) aiFallback();
+  } catch (e) {
+    console.error("KI-Fehler", e);
+    try { if (phase === "game" && !pendingAttack && player === 2) aiFallback() } catch (e2) { console.error(e2) }
+  }
+  if (replayHistory.length === before && aiNeeded()) {
+    aiFails++;
+    try { if (aiFails > 1 && !pendingAttack) { if (phase === "game") aiFallback(); else aiPhaseFallback() } } catch (e3) { console.error(e3) }
+  } else aiFails = 0;
+  if (aiFails < 8) setTimeout(aiSchedule, 60);
+}
+setInterval(() => { if (aiNeeded() && !aiTimer) { aiFails = Math.min(aiFails, 6); aiSchedule() } }, 2000);
+function aiMove() { aiThink() }
     preload();
     mainMenu();
   </script>
